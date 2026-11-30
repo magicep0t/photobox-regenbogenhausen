@@ -54,9 +54,10 @@ Screen layout: stage (preview/layers) left, menu column 260 px right.
 UI states (`frontend/app.js`):
 `live → countdown → result → live`, `live → gallery → viewer`,
 `result|viewer → share` (QR ① Wi-Fi, ② photo link), `live → wifi`,
-`live → settings → confirm | power1 → power2 → powering | rebooting`.
+`live → settings → confirm | help | power1 → power2 → powering | rebooting`.
 Tap on the live preview takes a photo. Idle timeout 60 s back to live (share
-closes, link stays valid; settings/confirm ×5). A capture-phase click guard drops
+closes, link stays valid; settings/confirm/help ×5). Help (settings → Help) renders
+`HELP` from `i18n.js` (sections with `when` = `/api/config` flag, `**bold**`, `{placeholders}`). A capture-phase click guard drops
 clicks within 400 ms after a click or state change (double taps).
 
 ## Files
@@ -79,7 +80,7 @@ backend/photobox/
   system.py        status collectors (ip -j, networkctl --json, iw station dump, ss, /sys, vcgencmd,
                    timedatectl), parsers, execute() for [system] commands
 backend/tests/     test_app.py, test_share.py, test_system.py (pytest, mock camera)
-frontend/          index.html (SVG icon symbols, layers), app.js (states/menus), app.css, i18n.js
+frontend/          index.html (SVG icon symbols, layers), app.js (states/menus), app.css, i18n.js (TEXTS + HELP)
 deploy/
   deploy.sh        laptop → Pi: tests, rsync backend/frontend/deploy to /opt/photobox (root-owned),
                    reinstall changed units/hotspot/polkit/udev, restart what changed, health check.
@@ -105,7 +106,7 @@ docs/PLAN.md       phases 0–7 (all done) and later ideas
 ## API
 
 Touch side (127.0.0.1:8000): `GET /api/health` (build, camera), `GET /api/config`
-(UI flags: hotspot, power_off, reboot, network_mode, ssh_password, camera),
+(UI flags: hotspot, link_seconds, power_off, reboot, network_mode, ssh_password, camera),
 `GET /api/stream` (MJPEG), `GET /api/snapshot`, `POST /api/capture` (503 = no camera),
 `GET /api/photos?limit`, `GET /photos/{name}`, `GET /thumbs/{name}`,
 `GET /api/hotspot`, `POST /api/share/{name}` (link + QR, `link_seconds`=300),

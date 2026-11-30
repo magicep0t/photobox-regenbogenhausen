@@ -33,6 +33,7 @@ def test_ui_config_defaults(client):
         "idle_timeout_seconds": 60,
         "default_language": "en",
         "hotspot": False,
+        "link_seconds": 300,
         "power_off": False,
         "reboot": False,
         "network_mode": False,

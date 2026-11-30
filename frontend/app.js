@@ -4,11 +4,12 @@
 //         result / viewer → share (QR codes for phones) → back
 //         live → wifi (hotspot QR code) → live
 //         live → settings (status over the preview) → live
+//         settings → help → settings
 //         settings → confirm → settings      (network mode, SSH, restart)
 //         settings → power1 → power2 → powering (two confirmations)
 //         settings → confirm → rebooting
 
-import { TEXTS, loadLanguage, saveLanguage } from "./i18n.js";
+import { HELP, TEXTS, loadLanguage, saveLanguage } from "./i18n.js";
 
 const $ = (sel) => document.querySelector(sel);
 const app = $("#app");
@@ -32,6 +33,8 @@ const powerTitle = $("#power-title");
 const powerText = $("#power-text");
 const powerIcon = $("#power-icon");
 const statsEl = $("#stats");
+const helpEl = $("#help");
+const helpSections = $("#help-sections");
 
 let config = {
   countdown_seconds: 3,
@@ -39,6 +42,7 @@ let config = {
   idle_timeout_seconds: 60,
   default_language: "en",
   hotspot: false,
+  link_seconds: 300,
   power_off: false,
   reboot: false,
   network_mode: false,
@@ -80,6 +84,7 @@ function settingsMenu() {
   const password = status?.ssh?.password;
   return [
     { key: "back", icon: "back", primary: true, action: goLive },
+    { key: "help", icon: "help", compact: true, action: openHelp },
     {
       key: mode === "standalone" ? "to_home" : "to_standalone",
       icon: "wifi",
@@ -120,6 +125,10 @@ const MENUS = {
   share: () => [{ key: "back", icon: "back", primary: true, action: closeShare }],
   wifi: () => [{ key: "back", icon: "back", primary: true, action: goLive }],
   settings: settingsMenu,
+  help: () => [
+    { key: "back", icon: "back", primary: true, action: openSettings },
+    { key: "language", icon: "language", small: true, action: toggleLanguage },
+  ],
   confirm: () => [
     { key: "cancel", icon: "back", primary: true, grow: true, action: openSettings },
     { key: confirmation.yes, icon: confirmation.icon, danger: confirmation.danger, action: confirmYes },
@@ -163,6 +172,8 @@ function renderMenu() {
 const BOX_STATES = ["power1", "power2", "powering", "confirm", "rebooting"];
 // states during which the status keeps updating
 const STATUS_STATES = ["settings", "confirm", "power1", "power2"];
+// states that are for reading or watching, so the idle timeout is longer
+const SLOW_STATES = [...STATUS_STATES, "help"];
 
 function setState(next) {
   if (state === "share" && next !== "share") stopShareTimer();
@@ -180,6 +191,7 @@ function applyTexts() {
   document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
   if (BOX_STATES.includes(state)) renderBox();
   if (status) renderStatus();
+  if (state === "help") renderHelp();
   renderMenu();
 }
 
@@ -221,8 +233,8 @@ function resetIdleTimer() {
   if (["live", "countdown", "powering", "rebooting"].includes(state)) return;
   // the QR codes close after the idle time too; the link itself stays valid
   const onIdle = state === "share" ? closeShare : goLive;
-  // the status screen is for watching, so it stays longer
-  const factor = STATUS_STATES.includes(state) ? 5 : 1;
+  // the status and help screens are for watching/reading, so they stay longer
+  const factor = SLOW_STATES.includes(state) ? 5 : 1;
   idleTimer = setTimeout(onIdle, config.idle_timeout_seconds * 1000 * factor);
 }
 document.addEventListener("pointerdown", resetIdleTimer, { passive: true });
@@ -654,6 +666,44 @@ function dhcpText(n) {
   if (n.dhcp === "server") return fmt("st_dhcp_server", { n: n.dhcp_leases ?? 0, pool: n.dhcp_pool ?? "?" });
   if (n.dhcp === "client") return t("st_dhcp_client");
   return "";
+}
+
+// ---------- help ----------
+
+function openHelp() {
+  renderHelp();
+  helpEl.scrollTop = 0;
+  setState("help");
+}
+
+// "**bold**" in help texts becomes <strong>; everything else stays plain text
+function richText(parent, text) {
+  text.split("**").forEach((part, i) => {
+    if (part) parent.append(i % 2 ? el("strong", null, part) : document.createTextNode(part));
+  });
+}
+
+function renderHelp() {
+  const values = {
+    countdown: config.countdown_seconds,
+    idle: config.idle_timeout_seconds,
+    link_min: Math.round(config.link_seconds / 60),
+    admin_ssid: status?.admin_wifi?.ssid ?? "Photobox-Admin",
+    admin_ip: status?.admin_wifi?.address ?? "192.168.73.1",
+  };
+  helpSections.replaceChildren(
+    ...HELP[lang].filter((s) => !s.when || config[s.when]).map((s) => {
+      const section = el("section", "help-card");
+      const list = el("ul");
+      for (const item of s.items) {
+        const li = el("li");
+        richText(li, item.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? ""));
+        list.append(li);
+      }
+      section.append(el("h3", null, s.title), list);
+      return section;
+    }),
+  );
 }
 
 // ---------- questions ----------

@@ -138,6 +138,7 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             "idle_timeout_seconds": cfg.ui.idle_timeout_seconds,
             "default_language": cfg.ui.default_language,
             "hotspot": hotspot.enabled,
+            "link_seconds": hotspot.link_seconds,
             "power_off": bool(cfg.system.power_off_command),
             "reboot": bool(cfg.system.reboot_command),
             "network_mode": bool(cfg.system.network_mode_command),

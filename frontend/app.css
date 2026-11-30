@@ -265,6 +265,31 @@ img { -webkit-user-drag: none; }
 .st-admin { display: flex; gap: 20px; align-items: center; margin-top: 12px; }
 .st-admin .qr { width: 210px; flex: none; padding: 10px; border-radius: 14px; }
 
+/* ---------- help ---------- */
+
+#help {
+  overflow-y: auto;
+  padding: 28px 32px 40px;
+  -webkit-overflow-scrolling: touch;
+}
+[data-state="help"] #help { display: block; }
+#help-title { margin: 0 0 20px; font-size: 44px; }
+#help-sections { columns: 2; column-gap: 24px; }
+.help-card {
+  break-inside: avoid;
+  margin-bottom: 24px;
+  padding: 18px 26px 20px;
+  border-radius: 20px;
+  background: var(--panel);
+  font-size: 25px;
+  line-height: 1.4;
+}
+.help-card h3 { margin: 0 0 10px; font-size: 30px; color: var(--accent); }
+.help-card ul { margin: 0; padding-left: 1.1em; }
+.help-card li { margin: 8px 0; }
+.help-card li::marker { color: var(--accent); }
+.help-card strong { color: var(--accent); font-weight: bold; }
+
 #toast {
   position: absolute;
   left: 50%;

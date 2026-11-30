@@ -99,6 +99,8 @@ export const TEXTS = {
     th_freq_capped: "frequency capped",
     th_throttled: "throttled",
     th_temp_limit: "temperature limit",
+    help: "Help",
+    help_title: "Help",
   },
   de: {
     tap_to_start: "Tippen für ein Foto",
@@ -198,7 +200,168 @@ export const TEXTS = {
     th_freq_capped: "Takt begrenzt",
     th_throttled: "gedrosselt",
     th_temp_limit: "Temperaturgrenze",
+    help: "Hilfe",
+    help_title: "Hilfe",
   },
+};
+
+// Help screen (Settings → Help). Sections with `when` are shown only if that
+// /api/config flag is on. **text** is shown bold; {name} is filled in by app.js.
+export const HELP = {
+  en: [
+    {
+      title: "Taking photos",
+      items: [
+        "**Tap the live picture.** A {countdown}-second countdown runs, then the photo is taken.",
+        "Afterwards: **Again** takes the next photo, **Done** goes back to the live picture.",
+        "The live picture is mirrored like a mirror; the saved photo is not.",
+        "After {idle} seconds without a touch the box goes back to the live picture by itself.",
+        "**Gallery:** tap a photo to enlarge it, swipe left/right to browse, tap the photo again to go back. Photos are only shown on this screen.",
+        "The language button switches between English and German; the choice is kept.",
+      ],
+    },
+    {
+      title: "Photo to a phone",
+      when: "hotspot",
+      items: [
+        "Tap **To phone** on a photo (right after taking it or in the gallery). Two QR codes appear.",
+        "**Code ①:** scan with the phone camera and join the Wi-Fi (the password is in the code).",
+        "The phone then opens a sign-in window by itself (like hotel Wi-Fi) showing the photo with **Save photo**. Android: save there, done.",
+        "**iPhone:** tap **Done** in that window, then scan **code ②**, long-press the photo in Safari → “Add to Photos”.",
+        "A photo link is valid for {link_min} minutes. **Back** only closes the codes, the link keeps working. Several photos can be shared at once.",
+        "**Phone Wi-Fi** in the main menu shows only code ①, to connect in advance.",
+        "The guest Wi-Fi has no internet on purpose. Phones there reach only their photo, nothing else. Leave the Wi-Fi after saving.",
+      ],
+    },
+    {
+      title: "Turning on and off",
+      items: [
+        "**On:** plug in the power. The photobox appears after about 15–30 seconds, also without network or camera.",
+        "**Off:** Settings → **Turn off**, confirm twice (the “Yes” button moves, so a double tap can't turn it off). Wait about 20 seconds until the green LED on the Pi stops blinking, then unplug.",
+        "Don't just pull the plug: the last photo or the system may get damaged.",
+        "**Restart:** Settings → **Restart**. Takes about a minute.",
+      ],
+    },
+    {
+      title: "Network: home Wi-Fi or standalone",
+      when: "network_mode",
+      items: [
+        "**Home Wi-Fi mode:** the photobox joins the home Wi-Fi and can be reached there.",
+        "**Standalone mode** (party somewhere else): the photobox opens its own Wi-Fi “{admin_ssid}”. Scan the QR code on the settings screen, the photobox is then {admin_ip}. No internet there.",
+        "The button always shows the other mode. The mode is kept after a restart.",
+        "Switching drops connections (SSH) over the old Wi-Fi. Switching back always works here on the touchscreen.",
+        "The guest Wi-Fi for phones works the same in both modes.",
+        "No home Wi-Fi around (e.g. at a party)? The box starts normally anyway; switch to standalone here.",
+      ],
+    },
+    {
+      title: "SSH password",
+      when: "ssh_password",
+      items: [
+        "Normally SSH logins work with a **key only**.",
+        "To add a new key: **Allow SSH password**, copy the key from the laptop (ssh-copy-id), check that the login works without a password, then tap **SSH keys only** again.",
+        "While passwords are allowed, the status shows this in red.",
+      ],
+    },
+    {
+      title: "Status on the settings screen",
+      items: [
+        "Updates every 3 seconds: network, connected devices, SSH, system.",
+        "**Colours:** green = fine, yellow = keep an eye on it, red = problem.",
+        "**CPU temperature:** green below 70 °C, yellow below 80 °C, red above. When it is too hot the Pi slows down (“throttling”). Give it air or cooling.",
+        "**Undervoltage:** the power supply is too weak; use the original power supply.",
+        "**Time not synchronised:** no internet; the time may be off (photo names contain date and time).",
+      ],
+    },
+    {
+      title: "If something doesn't work",
+      items: [
+        "**“Camera not found”:** turn the photobox off, check the ribbon cable on both ends (pushed in fully, latch closed, right way round; on the Pi 4 the contacts face the HDMI ports), then turn it on again. Never plug the camera in while the power is on.",
+        "**Picture upside down:** change the camera rotation in the config (0 ↔ 180).",
+        "**Phone doesn't connect / no sign-in window:** let the phone “forget” the guest Wi-Fi and scan code ① again. Or scan code ② after joining.",
+        "**Guest Wi-Fi missing** in the status: the USB Wi-Fi stick is not plugged in. Plug it in, it starts by itself.",
+        "**Taps don't work:** check the touchscreen's USB cable (touch runs over USB, the picture over HDMI).",
+        "**Box hangs or the picture freezes:** Settings → **Restart**. If that is not possible, pull the plug as a last resort.",
+      ],
+    },
+  ],
+  de: [
+    {
+      title: "Fotos machen",
+      items: [
+        "**Aufs Live-Bild tippen.** Ein Countdown von {countdown} Sekunden läuft, dann wird das Foto gemacht.",
+        "Danach: **Nochmal** macht das nächste Foto, **Fertig** geht zurück zum Live-Bild.",
+        "Das Live-Bild ist gespiegelt wie ein Spiegel, das gespeicherte Foto nicht.",
+        "Nach {idle} Sekunden ohne Berührung springt die Box von selbst zurück zum Live-Bild.",
+        "**Galerie:** Foto antippen zum Vergrößern, links/rechts wischen zum Blättern, nochmal aufs Foto tippen geht zurück. Die Fotos gibt es nur auf diesem Bildschirm.",
+        "Der Sprach-Knopf schaltet zwischen Deutsch und Englisch um; die Wahl bleibt gespeichert.",
+      ],
+    },
+    {
+      title: "Foto aufs Handy",
+      when: "hotspot",
+      items: [
+        "Bei einem Foto (direkt nach der Aufnahme oder in der Galerie) **Aufs Handy** tippen. Zwei QR-Codes erscheinen.",
+        "**Code ①** mit der Handy-Kamera scannen und mit dem WLAN verbinden (das Passwort steckt im Code).",
+        "Das Handy öffnet dann von selbst ein Anmeldefenster (wie im Hotel-WLAN) mit dem Foto und **Foto speichern**. Android: dort speichern, fertig.",
+        "**iPhone:** im Fenster **Fertig** tippen, dann **Code ②** scannen, das Foto in Safari lange drücken → „Zu Fotos hinzufügen“.",
+        "Ein Foto-Link gilt {link_min} Minuten. **Zurück** schließt nur die Codes, der Link geht weiter. Mehrere Fotos können gleichzeitig freigegeben sein.",
+        "**Handy-WLAN** im Hauptmenü zeigt nur Code ①, zum Vorab-Verbinden.",
+        "Das Gäste-WLAN hat absichtlich kein Internet. Handys erreichen dort nur ihr Foto, sonst nichts. Nach dem Speichern das WLAN wieder trennen.",
+      ],
+    },
+    {
+      title: "Ein- und Ausschalten",
+      items: [
+        "**Ein:** Strom anstecken. Nach etwa 15–30 Sekunden erscheint die Photobox, auch ohne Netzwerk oder Kamera.",
+        "**Aus:** Einstellungen → **Ausschalten**, zweimal bestätigen (der „Ja“-Knopf wandert, damit ein Doppeltipp nichts auslöst). Etwa 20 Sekunden warten, bis die grüne LED am Pi nicht mehr blinkt, dann Stecker ziehen.",
+        "Nicht einfach den Stecker ziehen: Das letzte Foto oder das System können kaputtgehen.",
+        "**Neustart:** Einstellungen → **Neustart**. Dauert etwa eine Minute.",
+      ],
+    },
+    {
+      title: "Netzwerk: Heim-WLAN oder Standalone",
+      when: "network_mode",
+      items: [
+        "**Heim-WLAN-Modus:** Die Photobox verbindet sich mit dem Heim-WLAN und ist dort erreichbar.",
+        "**Standalone-Modus** (Party woanders): Die Photobox öffnet ihr eigenes WLAN „{admin_ssid}“. Den QR-Code dafür zeigt der Einstellungs-Bildschirm, die Photobox ist dann {admin_ip}. Dort gibt es kein Internet.",
+        "Der Knopf zeigt immer den anderen Modus. Der Modus bleibt nach einem Neustart erhalten.",
+        "Beim Umschalten brechen Verbindungen (SSH) über das alte WLAN ab. Zurück geht es immer hier am Touchscreen.",
+        "Das Gäste-WLAN für die Handys läuft in beiden Modi gleich.",
+        "Kein Heim-WLAN in der Nähe (z. B. auf einer Party)? Die Box startet trotzdem normal; dann hier auf Standalone schalten.",
+      ],
+    },
+    {
+      title: "SSH-Passwort",
+      when: "ssh_password",
+      items: [
+        "Normal geht der SSH-Login **nur mit Schlüssel**.",
+        "Neuen Schlüssel hinzufügen: **SSH-Passwort erlauben**, den Schlüssel vom Laptop kopieren (ssh-copy-id), prüfen, dass der Login ohne Passwort klappt, dann wieder **SSH nur mit Schlüssel** tippen.",
+        "Solange Passwörter erlaubt sind, zeigt der Status das rot an.",
+      ],
+    },
+    {
+      title: "Status im Einstellungs-Bildschirm",
+      items: [
+        "Aktualisiert sich alle 3 Sekunden: Netzwerk, verbundene Geräte, SSH, System.",
+        "**Farben:** grün = in Ordnung, gelb = im Auge behalten, rot = Problem.",
+        "**CPU-Temperatur:** grün unter 70 °C, gelb unter 80 °C, darüber rot. Wird es zu heiß, bremst sich der Pi ab („Drosselung“). Für Luft oder Kühlung sorgen.",
+        "**Unterspannung:** Das Netzteil ist zu schwach; das Original-Netzteil verwenden.",
+        "**Uhrzeit nicht synchronisiert:** kein Internet; die Uhrzeit kann falsch sein (Fotonamen enthalten Datum und Uhrzeit).",
+      ],
+    },
+    {
+      title: "Wenn etwas nicht geht",
+      items: [
+        "**„Kamera nicht gefunden“:** Photobox ausschalten, das Flachbandkabel an beiden Enden prüfen (ganz eingesteckt, Verriegelung zu, richtig herum; am Pi 4 zeigen die Kontakte zu den HDMI-Buchsen), dann wieder einschalten. Die Kamera nie bei eingeschaltetem Strom anstecken.",
+        "**Bild steht auf dem Kopf:** die Kamera-Drehung in der Config ändern (0 ↔ 180).",
+        "**Handy verbindet sich nicht / kein Anmeldefenster:** Am Handy das Gäste-WLAN „vergessen“ und Code ① neu scannen. Oder nach dem Verbinden Code ② scannen.",
+        "**Gäste-WLAN fehlt** im Status: Der USB-WLAN-Stick steckt nicht. Einstecken, er startet von selbst.",
+        "**Tippen geht nicht:** USB-Kabel vom Touchscreen prüfen (Touch läuft über USB, das Bild über HDMI).",
+        "**Box hängt oder das Bild friert ein:** Einstellungen → **Neustart**. Geht das nicht, notfalls den Stecker ziehen.",
+      ],
+    },
+  ],
 };
 
 const STORAGE_KEY = "photobox.lang";
