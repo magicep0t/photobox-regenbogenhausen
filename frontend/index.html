@@ -23,6 +23,7 @@
     <symbol id="icon-key" viewBox="0 0 24 24"><path d="M12.65 10A6 6 0 1 0 12.65 14H17v4h4v-4h2v-4H12.65ZM7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z"/></symbol>
     <symbol id="icon-restart" viewBox="0 0 24 24"><path d="M12 5V2L8 6l4 4V7c3.31 0 6 2.69 6 6 0 2.97-2.17 5.43-5 5.91v2.02c3.95-.49 7-3.85 7-7.93 0-4.42-3.58-8-8-8Zm-6 8c0-1.65.67-3.15 1.76-4.24L6.34 7.34A7.95 7.95 0 0 0 4 13c0 4.08 3.05 7.44 7 7.93v-2.02c-2.83-.48-5-2.94-5-5.91Z"/></symbol>
     <symbol id="icon-help" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 17h-2v-2h2v2Zm2.07-7.75-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26A2 2 0 1 0 10 9H8a4 4 0 1 1 8 0c0 .88-.36 1.68-.93 2.25Z"/></symbol>
+    <symbol id="icon-chart" viewBox="0 0 24 24"><path d="M3 3h2v16h16v2H3V3Zm4 11.6 4-5 3 3 5-7 1.6 1.2-6.4 9-3-3-2.6 3.3L7 14.6Z"/></symbol>
     <symbol id="icon-back" viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20v-2Z"/></symbol>
   </svg>
 
@@ -65,7 +66,7 @@
         <p class="share-hint" data-i18n="share_hint"></p>
       </div>
 
-      <!-- settings: status of network, devices, SSH and system over the live preview -->
+      <!-- settings: status of network, usage, SSH and system over the live preview -->
       <div id="stats" aria-live="polite"></div>
 
       <!-- Wi-Fi mode: what each of the three modes does; chosen in the menu -->
@@ -73,6 +74,13 @@
         <h2 data-i18n="netmode_title"></h2>
         <div id="netmode-cards"></div>
         <p class="nm-hint" data-i18n="netmode_hint"></p>
+      </div>
+
+      <!-- history: CPU load, temperature, memory over time (tap the System box) -->
+      <div id="history" class="layer">
+        <h2 data-i18n="hist_title"></h2>
+        <p class="hist-note" data-i18n="hist_note"></p>
+        <div id="history-charts"></div>
       </div>
 
       <!-- help: how to use the photobox (settings → help) -->

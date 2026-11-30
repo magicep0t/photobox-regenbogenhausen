@@ -57,10 +57,11 @@ Screen layout: stage (preview/layers) left, menu column 260 px right.
 UI states (`frontend/app.js`):
 `live → countdown → result → live`, `live → gallery → viewer`,
 `result|viewer → share` (QR ① Wi-Fi, ② photo link), `live → wifi`,
-`live → settings → netmode | confirm | help | power1 → power2 → powering | rebooting`.
+`live → settings → netmode | confirm | help | history | power1 → power2 → powering | rebooting`
+(history = tap the System card: SVG charts of CPU %, temperature, memory %; ranges 15 min–24 h, tap = value at that time).
 "To phone" buttons only while `config.hotspot` (= photobox mode; updated from `/api/status`).
 Tap on the live preview takes a photo. Idle timeout 60 s back to live (share
-closes, link stays valid; settings/confirm/help ×5). Help (settings → Help) renders
+closes, link stays valid; settings/confirm/help/history ×5). Help (settings → Help) renders
 `HELP` from `i18n.js` (sections with `when` = `/api/config` flag, `**bold**`, `{placeholders}`). A capture-phase click guard drops
 clicks within 400 ms after a click or state change (double taps).
 
@@ -78,12 +79,14 @@ backend/photobox/
                    LensPosition, switch to still config, then back
   camera/mock.py   Pillow test images (dev/tests)
   camera/unavailable.py  UnavailableCamera: notice frame "Kamera nicht gefunden", capture → 503
+  history.py       SystemHistory: background task samples /proc/stat (CPU % from deltas), thermal zone,
+                   /proc/meminfo every 5 s, keeps 24 h in memory; series() averages into ≤ 360 time slots
   photos.py        PhotoStore: names YYYYMMDD-HHMMSS-xxxxxx.jpg, thumbs in .thumbs/ (480 px), count(),
                    count_since(), taken_total()/record_taken() (counter ../photo-stats.json, survives
                    deleting photos)
   share.py         ShareLinks (random tokens, TTL, active()), SignedIn (portal "Done" per IP),
                    QR SVGs (segno), connectivity-probe answers, phone HTML pages (EN/DE)
-  system.py        status collectors (ip -j, networkctl --json, iw station dump, ss, /sys, vcgencmd,
+  system.py        status collectors (ip -j, networkctl --json, ss, /sys, vcgencmd,
                    timedatectl), parsers, execute() for [system] commands; MODES; wlan0 "role"
                    home|admin|guest
 backend/tests/     test_app.py, test_share.py, test_system.py (pytest, mock camera)
@@ -110,7 +113,7 @@ deploy/
   polkit/50-photobox.rules   udev/70-photobox-touch.rules (LIBINPUT_IGNORE_DEVICE on the mouse half)
   kiosk/cursors/default/ invisible Xcursor theme named "default" (cage ignores XCURSOR_THEME); kiosk unit sets XCURSOR_PATH
 config.example.toml  all keys with defaults/comments
-docs/PLAN.md       phases 0–7 (all done) and later ideas
+docs/PLAN.md       phases 0–9 (all done) and later ideas
 ```
 
 ## API
@@ -121,7 +124,8 @@ Touch side (127.0.0.1:8000): `GET /api/health` (build, camera), `GET /api/config
 `GET /api/photos?limit`, `GET /photos/{name}`, `GET /thumbs/{name}`,
 `GET /api/hotspot`, `POST /api/share/{name}` (link + QR, `link_seconds`=300; both 409
 outside photobox mode, always on if no `network_mode_command`),
-`GET /api/status` (+ `usage` {photos_24h, photos_total, photos_stored}, `hotspot`), `POST /api/network-mode {"mode"}`, `POST /api/ssh-password {"enabled"}`,
+`GET /api/status` (+ `usage` {photos_24h, photos_total, photos_stored}, `hotspot`, `system.cpu_percent`),
+`GET /api/history?minutes=1..1440` ({seconds, now, step, fields [t,cpu,temp,mem], points}), `POST /api/network-mode {"mode"}`, `POST /api/ssh-password {"enabled"}`,
 `POST /api/reboot`, `POST /api/power-off`. Actions return 404 if their
 `[system] *_command` is empty; `{mode}`/`{state}` are filled in.
 
@@ -145,7 +149,7 @@ Cable end0 via netplan (DHCP). Kiosk screenshot:
 
 ```bash
 cd backend && python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python -m pytest -q                                   # 67 tests
+.venv/bin/python -m pytest -q                                   # 69 tests
 PHOTOBOX_CONFIG=../config.local.toml .venv/bin/python -m photobox   # mock camera, :8765, portal :8766
 ```
 

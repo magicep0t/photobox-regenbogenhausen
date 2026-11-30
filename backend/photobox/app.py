@@ -17,6 +17,7 @@ from . import __version__, system
 from .camera import Camera, create_camera
 from .camera.unavailable import CameraUnavailable, UnavailableCamera
 from .config import Config, load_config
+from .history import SystemHistory
 from .photos import PhotoStore
 from .share import (
     ShareLinks,
@@ -64,6 +65,7 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
     links = ShareLinks(hotspot.link_seconds)
     signed_in = SignedIn()
     background: set[asyncio.Task] = set()
+    history = SystemHistory()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -76,9 +78,20 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             cam = UnavailableCamera(str(err))
             await asyncio.to_thread(cam.start)
         log.info("Camera started: %s", cam.name)
+
+        async def record():  # CPU, temperature, memory for the charts
+            while True:
+                try:
+                    history.sample()
+                except Exception:
+                    log.exception("System sample failed")
+                await asyncio.sleep(history.interval)
+
+        recorder = asyncio.create_task(record())
         try:
             yield
         finally:
+            recorder.cancel()
             await asyncio.to_thread(cam.stop)
 
     app = FastAPI(title="Photobox", version=__version__, lifespan=lifespan)
@@ -280,7 +293,7 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
 
     @app.get("/api/status")
     async def status():
-        """Everything the settings screen shows: network, connected devices, SSH, system."""
+        """Everything the settings screen shows: network, usage, SSH, system."""
 
         def collect():
             data = system.collect_network(cfg.system.network_mode_file)
@@ -292,6 +305,7 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
                 "photos_stored": store.count(),
             }
             data["hotspot"] = hotspot_active()
+            data["system"]["cpu_percent"] = history.latest_cpu()
             data["system"]["camera"] = cam.name
             data["system"]["build"] = build_file.read_text().strip() if build_file.is_file() else "dev"
             admin = cfg.admin_wifi
@@ -307,6 +321,11 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             return data
 
         return await asyncio.to_thread(collect)
+
+    @app.get("/api/history")
+    async def system_history(minutes: int = Query(60, ge=1, le=24 * 60)):
+        """CPU load (%), temperature (°C) and memory (%) over the last minutes, for the charts."""
+        return history.series(minutes * 60)
 
     def command_or_404(command: tuple[str, ...], what: str) -> tuple[str, ...]:
         if not command:

@@ -260,8 +260,10 @@ img { -webkit-user-drag: none; }
   color: #111;
   font-weight: bold;
 }
-.st-device { padding: 6px 0; border-top: 1px solid #2c2c33; }
-.st-device:first-of-type { border-top: 0; }
+.st-link { cursor: pointer; }
+.st-link h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.st-more { font-size: 21px; font-weight: normal; color: var(--muted); }
+.st-link:active { box-shadow: inset 0 0 0 3px var(--accent); }
 .st-admin { display: flex; gap: 20px; align-items: center; margin-top: 12px; }
 .st-admin .qr { width: 210px; flex: none; padding: 10px; border-radius: 14px; }
 
@@ -284,6 +286,49 @@ img { -webkit-user-drag: none; }
 .nm-card h3 .st-badge { font-size: 22px; }
 .nm-card p { margin: 0 0 10px; }
 .nm-hint { margin: 0; font-size: 26px; color: var(--muted); }
+
+/* ---------- history charts ---------- */
+
+#history { padding: 28px 32px; }
+[data-state="history"] #history { display: flex; flex-direction: column; gap: 10px; }
+#history h2 { margin: 0; font-size: 44px; }
+.hist-note { margin: 0 0 8px; font-size: 22px; color: var(--muted); }
+#history-charts { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(3, 1fr); gap: 18px; }
+.hist-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 22px 8px;
+  border-radius: 20px;
+  background: var(--panel);
+}
+.hist-head { display: flex; align-items: baseline; gap: 24px; }
+.hist-head h3 { margin: 0; font-size: 30px; color: var(--accent); }
+.hist-minmax { margin-left: auto; font-size: 22px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hist-now { min-width: 150px; text-align: right; font-size: 36px; font-weight: bold; font-variant-numeric: tabular-nums; }
+.hist-plot { position: relative; flex: 1; min-height: 0; touch-action: none; }
+.hist-plot svg { position: absolute; inset: 0; display: block; }
+.hist-plot text { fill: var(--muted); font-size: 20px; font-variant-numeric: tabular-nums; }
+.hist-grid { stroke: #2c2c33; stroke-width: 1; }
+.hist-axis { stroke: #46464f; stroke-width: 1.5; }
+.hist-limit { stroke: var(--danger); stroke-width: 1.5; stroke-dasharray: 8 6; opacity: .8; }
+.hist-plot .hist-limit-label { fill: var(--danger); }
+.hist-area { fill: var(--accent); opacity: .12; }
+.hist-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.hist-dot { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.hist-cross line { stroke: var(--text); stroke-width: 1.5; opacity: .7; }
+.hist-cross rect { fill: #000; }
+.hist-plot .hist-cross text { fill: var(--text); font-size: 22px; }
+.hist-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  color: var(--muted);
+  pointer-events: none;
+}
 
 /* ---------- help ---------- */
 

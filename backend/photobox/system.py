@@ -1,7 +1,7 @@
 """System status for the settings screen, and the commands behind its buttons.
 
 Everything here only reads what an unprivileged user may read (``ip``,
-``networkctl``, ``iw``, ``/proc``, ``/sys``). Changing things (network mode,
+``networkctl``, ``/proc``, ``/sys``). Changing things (network mode,
 SSH password login, reboot, power off) goes through commands from
 ``[system]`` in config.toml, which start systemd units allowed by a polkit
 rule (see deploy/polkit/). On a laptop most values are simply missing.
@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import re
 import shutil
 import subprocess
 import time
@@ -59,30 +57,6 @@ def read(path: str | Path) -> str | None:
 
 
 # ---------------------------------------------------------------- parsers (pure, tested)
-
-
-def parse_stations(text: str) -> dict[str, dict]:
-    """``iw dev X station dump`` → {mac: {"signal": dBm, "connected_s": seconds}}."""
-    stations: dict[str, dict] = {}
-    current = None
-    for line in text.splitlines():
-        m = re.match(r"Station ([0-9a-f:]{17})", line.strip())
-        if m:
-            current = stations.setdefault(m.group(1), {})
-            continue
-        if current is None:
-            continue
-        key, _, value = line.strip().partition(":")
-        value = value.strip()
-        if key == "signal":
-            num = re.match(r"-?\d+", value)
-            if num:
-                current["signal"] = int(num.group())
-        elif key == "connected time":
-            num = re.match(r"\d+", value)
-            if num:
-                current["connected_s"] = int(num.group())
-    return stations
 
 
 def _ip_from(value) -> str | None:
@@ -137,33 +111,6 @@ def _networkd(name: str) -> dict:
         return {}
 
 
-def _neighbours() -> dict[str, str]:
-    """MAC → IPv4 from the kernel's neighbour table."""
-    out = run(["ip", "-4", "-j", "neigh", "show"])
-    result = {}
-    for item in json.loads(out) if out else []:
-        if item.get("lladdr") and "FAILED" not in item.get("state", []):
-            result[item["lladdr"].lower()] = item["dst"]
-    return result
-
-
-def _clients(name: str, link: dict, neighbours: dict[str, str]) -> list[dict]:
-    """Devices connected to one of the Pi's access points."""
-    stations = parse_stations(run(["iw", "dev", name, "station", "dump"]) or "")
-    leases = {lease["mac"]: lease for lease in parse_leases(link) if lease["mac"]}
-    clients = []
-    for mac, info in stations.items():
-        lease = leases.get(mac, {})
-        clients.append({
-            "mac": mac,
-            "ip": lease.get("ip") or neighbours.get(mac),
-            "name": lease.get("name"),
-            "signal": info.get("signal"),
-            "connected_s": info.get("connected_s"),
-        })
-    return clients
-
-
 def network_mode(mode_file: Path) -> str:
     mode = read(mode_file)
     return mode if mode in MODES else "home"
@@ -172,7 +119,6 @@ def network_mode(mode_file: Path) -> str:
 def collect_network(mode_file: Path) -> dict:
     mode = network_mode(mode_file)
     ifaces = _interfaces()
-    neighbours = _neighbours()
     networks = []
     for name, kind in ((WIFI, "wifi"), (CABLE, "cable")):
         if name not in ifaces:
@@ -192,7 +138,6 @@ def collect_network(mode_file: Path) -> dict:
             "ssid": link.get("SSID"),
             "ap": is_ap,
             "dhcp": "server" if dhcp_server else ("client" if ifaces[name]["ipv4"] or link else None),
-            "clients": _clients(name, link, neighbours) if is_ap else [],
         }
         if dhcp_server:
             pool = link["DHCPServer"]
@@ -229,8 +174,6 @@ def collect_system(photos_dir: Path) -> dict:
     return {
         "temp_c": round(int(temp) / 1000, 1) if temp and temp.isdigit() else None,
         "throttled": decode_throttled(throttled_raw),
-        "load": [round(x, 2) for x in os.getloadavg()],
-        "cpus": os.cpu_count(),
         "mem_total_mb": mem.get("MemTotal", 0) // 1024 or None,
         "mem_used_mb": (mem.get("MemTotal", 0) - mem.get("MemAvailable", 0)) // 1024 if mem else None,
         "disk_free_gb": round(disk.free / 1e9, 1) if disk else None,

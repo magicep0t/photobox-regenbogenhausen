@@ -9,25 +9,6 @@ from photobox.config import CameraConfig, Config, HotspotConfig, SystemConfig
 
 DUMMY_WIFI_KEY = "not-a-real-key"  # hotspot tests only
 
-STATION_DUMP = """\
-Station 3a:1b:2c:3d:4e:5f (on wlan0)
-\tinactive time:\t120 ms
-\tsignal:  \t-48 [-50, -51] dBm
-\tconnected time:\t95 seconds
-Station aa:bb:cc:dd:ee:01 (on wlan0)
-\tsignal:  \t-71 dBm
-\tconnected time:\t3 seconds
-"""
-
-
-def test_parse_stations():
-    assert system.parse_stations(STATION_DUMP) == {
-        "3a:1b:2c:3d:4e:5f": {"signal": -48, "connected_s": 95},
-        "aa:bb:cc:dd:ee:01": {"signal": -71, "connected_s": 3},
-    }
-    assert system.parse_stations("") == {}
-
-
 def test_parse_leases():
     link = {
         "DHCPServer": {
@@ -168,3 +149,47 @@ def test_hotspot_always_on_without_network_modes(tmp_path):
     )
     with TestClient(create_app(cfg)) as c:
         assert c.get("/api/config").json()["hotspot"] is True
+
+
+# ---------------------------------------------------------------- history (charts)
+
+PROC_STAT = "cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\ncpu0 1 0 0 1 0 0 0 0 0 0\n"
+MEMINFO = "MemTotal:        2000000 kB\nMemFree:          100000 kB\nMemAvailable:    1500000 kB\n"
+
+
+def test_history_cpu_percent_temp_and_memory(tmp_path):
+    from photobox.history import SystemHistory
+
+    (tmp_path / "meminfo").write_text(MEMINFO)
+    thermal = tmp_path / "temp"
+    thermal.write_text("61234\n")
+    h = SystemHistory(interval=5, proc=tmp_path, thermal=thermal)
+    (tmp_path / "stat").write_text(PROC_STAT.format(busy=100, idle=900))
+    h.sample(now=1000)
+    assert h.latest_cpu() is None  # needs two readings
+    (tmp_path / "stat").write_text(PROC_STAT.format(busy=400, idle=1000))  # +300 busy, +100 idle
+    h.sample(now=1005)
+    assert h.latest_cpu() == 75.0
+    assert h.samples[-1] == (1005, 75.0, 61.2, 25.0)
+
+
+def test_history_series_averages_down(tmp_path):
+    from photobox.history import SystemHistory
+
+    h = SystemHistory(interval=5, keep=3600, proc=tmp_path, thermal=tmp_path / "none")
+    for i in range(720):  # one hour
+        h.samples.append((i * 5.0, float(i % 2) * 100, None, 50.0))
+    series = h.series(3600, now=3600, max_points=360)
+    assert series["step"] == 10
+    assert len(series["points"]) == 360
+    assert series["points"][-1][1:] == [50.0, None, 50.0]
+    assert len(h.series(60, now=3600)["points"]) == 12  # short range: every sample
+    assert h.series(60, now=99999)["points"] == []
+
+
+def test_history_endpoint(make_client):
+    with make_client() as c:
+        body = c.get("/api/history?minutes=15").json()
+        assert body["fields"] == ["t", "cpu", "temp", "mem"]
+        assert c.get("/api/history?minutes=0").status_code == 422
+        assert "cpu_percent" in c.get("/api/status").json()["system"]

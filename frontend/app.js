@@ -5,6 +5,7 @@
 //         live → wifi (hotspot QR code) → live
 //         live → settings (status over the preview) → live
 //         settings → help → settings
+//         settings → history → settings     (tap the System box: charts over time)
 //         settings → netmode → settings      (Wi-Fi mode: home / standalone / photobox)
 //         settings → confirm → settings      (SSH, restart)
 //         settings → power1 → power2 → powering (two confirmations)
@@ -37,6 +38,7 @@ const statsEl = $("#stats");
 const helpEl = $("#help");
 const helpSections = $("#help-sections");
 const netmodeCards = $("#netmode-cards");
+const historyCharts = $("#history-charts");
 
 let config = {
   countdown_seconds: 3,
@@ -66,6 +68,10 @@ let sharing = false; // a share request is on its way
 let status = null; // last /api/status, shown on the settings screen
 let statusTimer = null;
 let confirmation = null; // the question on the confirm screen
+let historyMinutes = 60; // time range of the charts
+let historyData = null; // last /api/history
+let historyTimer = null;
+let historyAt = null; // time picked by tapping a chart (null = none)
 
 const t = (key) => TEXTS[lang][key] ?? key;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -138,6 +144,16 @@ const MENUS = {
       action: () => switchNetworkMode(mode),
     })),
   ],
+  history: () => [
+    { key: "back", icon: "back", primary: true, action: openSettings },
+    ...HISTORY_RANGES.map(([key, minutes]) => ({
+      key,
+      icon: "chart",
+      compact: true,
+      disabled: historyMinutes === minutes,
+      action: () => setHistoryRange(minutes),
+    })),
+  ],
   help: () => [
     { key: "back", icon: "back", primary: true, action: openSettings },
     { key: "language", icon: "language", small: true, action: toggleLanguage },
@@ -186,7 +202,7 @@ const BOX_STATES = ["power1", "power2", "powering", "confirm", "rebooting"];
 // states during which the status keeps updating
 const STATUS_STATES = ["settings", "netmode", "confirm", "power1", "power2"];
 // states that are for reading or watching, so the idle timeout is longer
-const SLOW_STATES = [...STATUS_STATES, "help"];
+const SLOW_STATES = [...STATUS_STATES, "help", "history"];
 
 function setState(next) {
   if (state === "share" && next !== "share") stopShareTimer();
@@ -195,6 +211,7 @@ function setState(next) {
   app.dataset.state = next;
   if (BOX_STATES.includes(next)) renderBox();
   if (!STATUS_STATES.includes(next)) stopStatus();
+  if (next !== "history") stopHistory();
   renderMenu();
   resetIdleTimer();
 }
@@ -206,6 +223,7 @@ function applyTexts() {
   if (status) renderStatus();
   if (state === "help") renderHelp();
   if (state === "netmode") renderNetmode();
+  if (state === "history") renderHistory();
   renderMenu();
 }
 
@@ -606,22 +624,6 @@ function renderStatus() {
     netCard.append(box);
   }
 
-  // connected devices (on the Pi's own access points)
-  const devCard = card("st_devices");
-  const aps = s.networks.filter((n) => n.ap);
-  for (const n of aps) {
-    devCard.append(el("div", "st-sub", `${t(ROLE_LABELS[n.role] ?? "st_wifi")} (${n.clients.length})`));
-    for (const c of n.clients) {
-      const d = el("div", "st-device");
-      d.append(
-        el("div", null, [c.name, c.ip].filter(Boolean).join(" · ") || c.mac),
-        el("div", "st-sub", [c.mac, c.signal != null ? `${c.signal} dBm` : null, duration(c.connected_s)].filter(Boolean).join(" · ")),
-      );
-      devCard.append(d);
-    }
-  }
-  if (!aps.length) devCard.append(el("div", "st-sub", t("st_none")));
-
   // usage
   const u = s.usage;
   const useCard = card(
@@ -653,7 +655,7 @@ function renderStatus() {
     "st_system",
     row(t("st_cpu_temp"), temp == null ? null : `${temp.toFixed(1)} °C`, temp == null ? null : temp >= 80 ? "st-bad" : temp >= 70 ? "st-warn" : "st-good"),
     row(t("st_throttling"), throttleText, now.length ? "st-bad" : past.length ? "st-warn" : "st-good"),
-    row(t("st_load"), `${y.load[0]} / ${y.cpus}`),
+    row(t("st_load"), y.cpu_percent == null ? null : `${Math.round(y.cpu_percent)} %`),
     row(t("st_memory"), y.mem_total_mb ? `${y.mem_used_mb} / ${y.mem_total_mb} MB` : null),
     row(t("st_disk"), y.disk_free_gb != null ? `${y.disk_free_gb} / ${y.disk_total_gb} GB` : null),
     row(t("st_camera"), y.camera === "unavailable" ? t("st_camera_missing") : y.camera.replace(/^picamera2 \((.*)\)$/, "$1"), y.camera === "unavailable" ? "st-bad" : null),
@@ -665,11 +667,15 @@ function renderStatus() {
     row(t("st_uptime"), duration(y.uptime_s)),
     row(t("st_build"), y.build),
   );
+  // tap → charts over time
+  sysCard.classList.add("st-link");
+  sysCard.querySelector("h3").append(el("span", "st-more", `${t("st_more")} ›`));
+  sysCard.addEventListener("click", openHistory);
 
   const left = el("div");
   left.style.display = "grid";
   left.style.gap = "20px";
-  left.append(netCard, devCard, useCard);
+  left.append(netCard, useCard);
   const right = el("div");
   right.style.display = "grid";
   right.style.gap = "20px";
@@ -682,6 +688,189 @@ function dhcpText(n) {
   if (n.dhcp === "server") return fmt("st_dhcp_server", { n: n.dhcp_leases ?? 0, pool: n.dhcp_pool ?? "?" });
   if (n.dhcp === "client") return t("st_dhcp_client");
   return "";
+}
+
+// ---------- history: CPU load, temperature, memory over time ----------
+
+const HISTORY_RANGES = [
+  ["range_15m", 15],
+  ["range_1h", 60],
+  ["range_6h", 360],
+  ["range_24h", 1440],
+];
+// time axis: a label every … seconds, per range
+const HISTORY_TICKS = { 15: 300, 60: 900, 360: 3600, 1440: 4 * 3600 };
+// one chart per measure (field = column in /api/history points); fixed scales compare well at a glance
+const HISTORY_SERIES = [
+  { field: 1, key: "st_load", unit: "%", min: 0, max: 100, ticks: [0, 50, 100] },
+  { field: 2, key: "st_cpu_temp", unit: "°C", min: 30, max: 90, ticks: [40, 60, 80], limit: 80 },
+  { field: 3, key: "st_memory", unit: "%", min: 0, max: 100, ticks: [0, 50, 100] },
+];
+const PAD = { left: 96, right: 20, top: 14, bottom: 40 };
+let historyCross = []; // per chart: redraws the tapped-time marker
+
+function openHistory() {
+  historyAt = null;
+  historyData = null;
+  setState("history");
+  renderHistory();
+  refreshHistory();
+  clearInterval(historyTimer);
+  historyTimer = setInterval(refreshHistory, 5000);
+}
+
+function stopHistory() {
+  clearInterval(historyTimer);
+  historyTimer = null;
+}
+
+function setHistoryRange(minutes) {
+  historyMinutes = minutes;
+  historyAt = null;
+  historyData = null;
+  renderHistory();
+  renderMenu();
+  refreshHistory();
+}
+
+async function refreshHistory() {
+  const minutes = historyMinutes;
+  try {
+    const res = await fetch(`/api/history?minutes=${minutes}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (minutes !== historyMinutes || state !== "history") return; // answer came too late
+    historyData = data;
+  } catch (err) {
+    console.error("history failed", err);
+    return;
+  }
+  renderHistory();
+}
+
+const valueText = (spec, v) => `${spec.unit === "°C" ? v.toFixed(1) : Math.round(v)} ${spec.unit}`;
+const clockText = (ts, seconds) =>
+  new Date(ts * 1000).toLocaleTimeString(lang === "de" ? "de-DE" : "en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(seconds ? { second: "2-digit" } : {}),
+  });
+
+function renderHistory() {
+  if (state !== "history") return;
+  historyCross = [];
+  const panels = HISTORY_SERIES.map((spec) => {
+    const values = (historyData?.points ?? []).map((p) => p[spec.field]).filter((v) => v != null);
+    const panel = el("section", "hist-card");
+    const head = el("div", "hist-head");
+    head.append(
+      el("h3", null, t(spec.key)),
+      el(
+        "span",
+        "hist-minmax",
+        values.length ? fmt("hist_minmax", { min: valueText(spec, Math.min(...values)), max: valueText(spec, Math.max(...values)) }) : "",
+      ),
+      el("span", "hist-now", values.length ? valueText(spec, values.at(-1)) : "–"),
+    );
+    const plot = el("div", "hist-plot");
+    panel.append(head, plot);
+    return [panel, plot, spec, values];
+  });
+  historyCharts.replaceChildren(...panels.map(([panel]) => panel));
+  for (const [, plot, spec, values] of panels) drawHistoryChart(plot, spec, values);
+}
+
+function drawHistoryChart(plot, spec, values) {
+  const W = plot.clientWidth;
+  const H = plot.clientHeight;
+  if (!W || !H) return;
+  const d = historyData;
+  const t1 = d ? d.now : Date.now() / 1000;
+  const t0 = t1 - historyMinutes * 60;
+  // temperature: widen the scale if a value lies outside
+  const lo = Math.min(spec.min, ...values.map((v) => Math.floor(v / 10) * 10));
+  const hi = Math.max(spec.max, ...values.map((v) => Math.ceil(v / 10) * 10));
+  const x = (ts) => PAD.left + ((ts - t0) / (t1 - t0)) * (W - PAD.left - PAD.right);
+  const y = (v) => PAD.top + (1 - (v - lo) / (hi - lo)) * (H - PAD.top - PAD.bottom);
+  const base = H - PAD.bottom;
+  const f = (n) => n.toFixed(1);
+  const parts = [];
+
+  // grid and value labels
+  for (const tick of spec.ticks) {
+    parts.push(`<line class="hist-grid" x1="${PAD.left}" x2="${W - PAD.right}" y1="${f(y(tick))}" y2="${f(y(tick))}"/>`);
+    parts.push(`<text x="${PAD.left - 12}" y="${f(y(tick) + 7)}" text-anchor="end">${tick} ${spec.unit}</text>`);
+  }
+  if (spec.limit != null) {
+    parts.push(`<line class="hist-limit" x1="${PAD.left}" x2="${W - PAD.right}" y1="${f(y(spec.limit))}" y2="${f(y(spec.limit))}"/>`);
+    parts.push(`<text class="hist-limit-label" x="${W - PAD.right - 6}" y="${f(y(spec.limit) - 8)}" text-anchor="end">${t("hist_throttle")}</text>`);
+  }
+  // time axis: labels on round local times
+  parts.push(`<line class="hist-axis" x1="${PAD.left}" x2="${W - PAD.right}" y1="${base}" y2="${base}"/>`);
+  const every = HISTORY_TICKS[historyMinutes];
+  const shift = new Date().getTimezoneOffset() * 60;
+  for (let ts = Math.ceil((t0 - shift) / every) * every + shift; ts <= t1; ts += every) {
+    const px = x(ts);
+    if (px < PAD.left + 30 || px > W - PAD.right - 30) continue;
+    parts.push(`<line class="hist-axis" x1="${f(px)}" x2="${f(px)}" y1="${base}" y2="${base + 8}"/>`);
+    parts.push(`<text x="${f(px)}" y="${base + 32}" text-anchor="middle">${clockText(ts)}</text>`);
+  }
+
+  // the measurements; a gap (backend not running) breaks the line
+  const pts = (d?.points ?? []).filter((p) => p[spec.field] != null).map((p) => [p[0], p[spec.field]]);
+  const segments = [];
+  for (const p of pts) {
+    const seg = segments.at(-1);
+    if (seg && p[0] - seg.at(-1)[0] <= 2.5 * d.step) seg.push(p);
+    else segments.push([p]);
+  }
+  for (const seg of segments) {
+    const line = seg.map(([ts, v]) => `${f(x(ts))},${f(y(v))}`).join(" ");
+    if (seg.length > 1) {
+      parts.push(`<polygon class="hist-area" points="${f(x(seg[0][0]))},${base} ${line} ${f(x(seg.at(-1)[0]))},${base}"/>`);
+      parts.push(`<polyline class="hist-line" points="${line}"/>`);
+    } else {
+      parts.push(`<circle class="hist-dot" cx="${f(x(seg[0][0]))}" cy="${f(y(seg[0][1]))}" r="4"/>`);
+    }
+  }
+  if (pts.length) parts.push(`<circle class="hist-dot" cx="${f(x(pts.at(-1)[0]))}" cy="${f(y(pts.at(-1)[1]))}" r="7"/>`);
+  parts.push(`<g class="hist-cross"></g>`);
+
+  plot.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${parts.join("")}</svg>`;
+  if (pts.length < 2) plot.append(el("div", "hist-empty", t("hist_empty")));
+
+  // tapped time: vertical line, dot and the value at that time (same time on all charts)
+  const cross = plot.querySelector(".hist-cross");
+  const drawCross = () => {
+    if (historyAt == null || !pts.length) return (cross.innerHTML = "");
+    const [ts, v] = pts.reduce((a, b) => (Math.abs(b[0] - historyAt) < Math.abs(a[0] - historyAt) ? b : a));
+    if (Math.abs(ts - historyAt) > 3 * d.step) return (cross.innerHTML = "");
+    const px = x(ts);
+    const label = `${clockText(ts, historyMinutes <= 60)} · ${valueText(spec, v)}`;
+    const boxW = label.length * 13 + 28;
+    const bx = px + boxW + 16 > W - PAD.right ? px - boxW - 12 : px + 12;
+    cross.innerHTML =
+      `<line x1="${f(px)}" x2="${f(px)}" y1="${PAD.top}" y2="${base}"/>` +
+      `<circle class="hist-dot" cx="${f(px)}" cy="${f(y(v))}" r="7"/>` +
+      `<rect x="${f(bx)}" y="${PAD.top}" width="${boxW}" height="38" rx="8"/>` +
+      `<text x="${f(bx + 14)}" y="${PAD.top + 27}">${label}</text>`;
+  };
+  historyCross.push(drawCross);
+  drawCross();
+
+  const pick = (e) => {
+    const rect = plot.getBoundingClientRect();
+    const share = (e.clientX - rect.left - PAD.left) / (W - PAD.left - PAD.right);
+    historyAt = t0 + Math.min(1, Math.max(0, share)) * (t1 - t0);
+    historyCross.forEach((draw) => draw());
+  };
+  plot.addEventListener("pointerdown", (e) => {
+    plot.setPointerCapture(e.pointerId);
+    pick(e);
+  });
+  plot.addEventListener("pointermove", (e) => {
+    if (plot.hasPointerCapture(e.pointerId)) pick(e);
+  });
 }
 
 // ---------- help ----------
