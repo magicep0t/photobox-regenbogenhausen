@@ -25,6 +25,11 @@ for the owner is `HowToPhotobox.md`; both are git-excluded via
 - Commits: `git -c user.name=benton -c user.email=13524431+magicep0t@users.noreply.github.com commit …`,
   ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Push to `main` after committing.
 - Never show Wi-Fi passwords in chat (they live in `/etc/photobox/config.toml` on the Pi).
+- **Temporary files** (test scripts, screenshots, browser profiles, scratch data): if a
+  global/user-level CLAUDE.md defines a place for them, use that. Otherwise use only the
+  project's own `temp/` folder (git-ignored), grouped by purpose (e.g. `temp/ui-test/`,
+  `temp/screenshots/`). Never write elsewhere on the user's system (no `~/…`, no `/tmp`
+  leftovers), so the project stays self-contained.
 - Laptop shell is zsh: wrap ssh with options in `bash -c '…'`. Don't `pkill -f` a
   pattern that also matches your own command line.
 
@@ -156,5 +161,5 @@ PHOTOBOX_CONFIG=../config.local.toml .venv/bin/python -m photobox   # mock camer
 `config.local.toml` (git-ignored) uses the mock camera and harmless commands
 (`["true"]`, mode written to a scratch file). UI flows can be driven headless:
 laptop snap Chromium with `--remote-debugging-port` + a small CDP script
-(Python `websocket`, in `backend/.venv`); screenshots must go under `~`
-(e.g. `~/snap-shots`). Against the real Pi: `ssh -L 8011:127.0.0.1:8000 …`.
+(Python `websocket`, in `backend/.venv`); scripts, screenshots and the Chromium profile go in
+the temp folder from the rules (snap Chromium can't write to `/tmp` or hidden folders). Against the real Pi: `ssh -L 8011:127.0.0.1:8000 …`.

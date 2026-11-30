@@ -22,6 +22,9 @@ photos/
 !frontend/**/*.png
 !docs/**/*.png
 
+# Local temporary files (test scripts, screenshots, browser profiles)
+temp/
+
 # Editors / OS
 .vscode/
 .idea/
