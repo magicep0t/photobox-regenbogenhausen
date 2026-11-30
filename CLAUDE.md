@@ -63,7 +63,7 @@ UI states (`frontend/app.js`):
 `live → countdown → result → live`, `live → gallery → viewer`,
 `result|viewer → share` (QR ① Wi-Fi, ② photo link), `live → wifi`,
 `live → settings → netmode | confirm | help | history | power1 → power2 → powering | rebooting`
-(history = tap the System card: SVG charts of CPU %, temperature, memory %; ranges 15 min–24 h, tap = value at that time).
+(history = tap the System card: SVG charts of CPU %, temperature, memory %; ranges 15 min–7 days, tap = value at that time).
 "To phone" buttons only while `config.hotspot` (= photobox mode; updated from `/api/status`).
 Tap on the live preview takes a photo. Idle timeout 60 s back to live (share
 closes, link stays valid; settings/confirm/help/history ×5). Help (settings → Help) renders
@@ -85,7 +85,9 @@ backend/photobox/
   camera/mock.py   Pillow test images (dev/tests)
   camera/unavailable.py  UnavailableCamera: notice frame "Kamera nicht gefunden", capture → 503
   history.py       SystemHistory: background task samples /proc/stat (CPU % from deltas), thermal zone,
-                   /proc/meminfo every 5 s, keeps 24 h in memory; series() averages into ≤ 360 time slots
+                   /proc/meminfo every 5 s; appends to ../system-history.csv (t,cpu,temp,mem), keeps 7 days
+                   (older dropped, file rewritten ~hourly; clock going back drops the "future");
+                   compact arrays in memory; series() averages into ≤ 360 time slots
   photos.py        PhotoStore: names YYYYMMDD-HHMMSS-xxxxxx.jpg, thumbs in .thumbs/ (480 px), count(),
                    count_since(), taken_total()/record_taken() (counter ../photo-stats.json, survives
                    deleting photos)
@@ -130,7 +132,7 @@ Touch side (127.0.0.1:8000): `GET /api/health` (build, camera), `GET /api/config
 `GET /api/hotspot`, `POST /api/share/{name}` (link + QR, `link_seconds`=300; both 409
 outside photobox mode, always on if no `network_mode_command`),
 `GET /api/status` (+ `usage` {photos_24h, photos_total, photos_stored}, `hotspot`, `system.cpu_percent`),
-`GET /api/history?minutes=1..1440` ({seconds, now, step, fields [t,cpu,temp,mem], points}), `POST /api/network-mode {"mode"}`, `POST /api/ssh-password {"enabled"}`,
+`GET /api/history?minutes=1..10080` ({seconds, now, step, fields [t,cpu,temp,mem], points}), `POST /api/network-mode {"mode"}`, `POST /api/ssh-password {"enabled"}`,
 `POST /api/reboot`, `POST /api/power-off`. Actions return 404 if their
 `[system] *_command` is empty; `{mode}`/`{state}` are filled in.
 
@@ -154,7 +156,7 @@ Cable end0 via netplan (DHCP). Kiosk screenshot:
 
 ```bash
 cd backend && python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python -m pytest -q                                   # 69 tests
+.venv/bin/python -m pytest -q                                   # 71 tests
 PHOTOBOX_CONFIG=../config.local.toml .venv/bin/python -m photobox   # mock camera, :8765, portal :8766
 ```
 

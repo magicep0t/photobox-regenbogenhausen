@@ -157,28 +157,59 @@ PROC_STAT = "cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\ncpu0 1 0 0 1 0 0 0 0 0 0\n"
 MEMINFO = "MemTotal:        2000000 kB\nMemFree:          100000 kB\nMemAvailable:    1500000 kB\n"
 
 
-def test_history_cpu_percent_temp_and_memory(tmp_path):
+def make_history(tmp_path, **kw):
     from photobox.history import SystemHistory
 
     (tmp_path / "meminfo").write_text(MEMINFO)
-    thermal = tmp_path / "temp"
-    thermal.write_text("61234\n")
-    h = SystemHistory(interval=5, proc=tmp_path, thermal=thermal)
+    (tmp_path / "temp").write_text("61234\n")
     (tmp_path / "stat").write_text(PROC_STAT.format(busy=100, idle=900))
+    return SystemHistory(tmp_path / "history.csv", proc=tmp_path, thermal=tmp_path / "temp", **kw)
+
+
+def test_history_cpu_percent_temp_and_memory(tmp_path):
+    h = make_history(tmp_path)
     h.sample(now=1000)
     assert h.latest_cpu() is None  # needs two readings
     (tmp_path / "stat").write_text(PROC_STAT.format(busy=400, idle=1000))  # +300 busy, +100 idle
     h.sample(now=1005)
     assert h.latest_cpu() == 75.0
-    assert h.samples[-1] == (1005, 75.0, 61.2, 25.0)
+    assert h.series(60, now=1005)["points"] == [[1000.0, None, 61.2, 25.0], [1005.0, 75.0, 61.2, 25.0]]
+    assert (tmp_path / "history.csv").read_text() == "1000.0,,61.2,25.0\n1005.0,75.0,61.2,25.0\n"
+
+
+def test_history_survives_restart_and_drops_old(tmp_path):
+    (tmp_path / "history.csv").write_text(
+        "100.0,1.0,40.0,10.0\n"  # older than keep
+        "garbage\n"
+        "5000.0,20.0,50.0,30.0\n"
+        "6000.0,,55.0,31.0\n"
+    )
+    h = make_history(tmp_path, keep=3600)
+    h.load(now=6100)
+    assert [p[0] for p in h.series(3600, now=6100)["points"]] == [5000.0, 6000.0]
+    assert (tmp_path / "history.csv").read_text() == "5000.0,20.0,50.0,30.0\n6000.0,,55.0,31.0\n"
+    # an hour past keep: old samples go, the file is rewritten
+    h.sample(now=5000 + 3600 + 3600 + 1)
+    assert (tmp_path / "history.csv").read_text().splitlines()[0].startswith("12201.0,")
+
+
+def test_history_clock_going_back(tmp_path):
+    h = make_history(tmp_path)
+    for t in (1000, 1010, 1020):
+        h.sample(now=t)
+    h.sample(now=1007)  # clock set back: samples "from the future" go
+    assert [p[0] for p in h.series(60, now=1007)["points"]] == [1000.0, 1007.0]
+    assert len((tmp_path / "history.csv").read_text().splitlines()) == 2
 
 
 def test_history_series_averages_down(tmp_path):
     from photobox.history import SystemHistory
 
-    h = SystemHistory(interval=5, keep=3600, proc=tmp_path, thermal=tmp_path / "none")
+    h = SystemHistory(None, interval=5, proc=tmp_path, thermal=tmp_path / "none")
     for i in range(720):  # one hour
-        h.samples.append((i * 5.0, float(i % 2) * 100, None, 50.0))
+        h.t.append(i * 5.0)
+        for column, v in zip(h.values, (float(i % 2) * 100, float("nan"), 50.0)):
+            column.append(v)
     series = h.series(3600, now=3600, max_points=360)
     assert series["step"] == 10
     assert len(series["points"]) == 360
@@ -192,4 +223,5 @@ def test_history_endpoint(make_client):
         body = c.get("/api/history?minutes=15").json()
         assert body["fields"] == ["t", "cpu", "temp", "mem"]
         assert c.get("/api/history?minutes=0").status_code == 422
+        assert c.get("/api/history?minutes=10080").status_code == 200
         assert "cpu_percent" in c.get("/api/status").json()["system"]

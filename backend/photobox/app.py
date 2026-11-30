@@ -17,7 +17,7 @@ from . import __version__, system
 from .camera import Camera, create_camera
 from .camera.unavailable import CameraUnavailable, UnavailableCamera
 from .config import Config, load_config
-from .history import SystemHistory
+from .history import HISTORY_FILE, SystemHistory
 from .photos import PhotoStore
 from .share import (
     ShareLinks,
@@ -65,7 +65,7 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
     links = ShareLinks(hotspot.link_seconds)
     signed_in = SignedIn()
     background: set[asyncio.Task] = set()
-    history = SystemHistory()
+    history = SystemHistory(cfg.photos_dir.parent / HISTORY_FILE)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -80,9 +80,13 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
         log.info("Camera started: %s", cam.name)
 
         async def record():  # CPU, temperature, memory for the charts
+            try:
+                await asyncio.to_thread(history.load)  # a week of samples: takes a few seconds
+            except Exception:
+                log.exception("Could not load the system history")
             while True:
                 try:
-                    history.sample()
+                    await asyncio.to_thread(history.sample)
                 except Exception:
                     log.exception("System sample failed")
                 await asyncio.sleep(history.interval)
@@ -323,9 +327,9 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
         return await asyncio.to_thread(collect)
 
     @app.get("/api/history")
-    async def system_history(minutes: int = Query(60, ge=1, le=24 * 60)):
+    async def system_history(minutes: int = Query(60, ge=1, le=7 * 24 * 60)):
         """CPU load (%), temperature (°C) and memory (%) over the last minutes, for the charts."""
-        return history.series(minutes * 60)
+        return await asyncio.to_thread(history.series, minutes * 60)
 
     def command_or_404(command: tuple[str, ...], what: str) -> tuple[str, ...]:
         if not command:

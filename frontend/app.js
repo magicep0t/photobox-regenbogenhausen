@@ -697,9 +697,10 @@ const HISTORY_RANGES = [
   ["range_1h", 60],
   ["range_6h", 360],
   ["range_24h", 1440],
+  ["range_7d", 10080],
 ];
 // time axis: a label every … seconds, per range
-const HISTORY_TICKS = { 15: 300, 60: 900, 360: 3600, 1440: 4 * 3600 };
+const HISTORY_TICKS = { 15: 300, 60: 900, 360: 3600, 1440: 4 * 3600, 10080: 24 * 3600 };
 // one chart per measure (field = column in /api/history points); fixed scales compare well at a glance
 const HISTORY_SERIES = [
   { field: 1, key: "st_load", unit: "%", min: 0, max: 100, ticks: [0, 50, 100] },
@@ -749,12 +750,16 @@ async function refreshHistory() {
 }
 
 const valueText = (spec, v) => `${spec.unit === "°C" ? v.toFixed(1) : Math.round(v)} ${spec.unit}`;
-const clockText = (ts, seconds) =>
-  new Date(ts * 1000).toLocaleTimeString(lang === "de" ? "de-DE" : "en-GB", {
+// time labels; over several days the weekday matters ("Mo., 30.11." on the axis)
+const clockText = (ts, { seconds = false, day = false } = {}) =>
+  new Date(ts * 1000).toLocaleString(lang === "de" ? "de-DE" : "en-GB", {
+    ...(day ? { weekday: "short" } : {}),
     hour: "2-digit",
     minute: "2-digit",
     ...(seconds ? { second: "2-digit" } : {}),
   });
+const dayText = (ts) =>
+  new Date(ts * 1000).toLocaleDateString(lang === "de" ? "de-DE" : "en-GB", { weekday: "short", day: "numeric", month: "numeric" });
 
 function renderHistory() {
   if (state !== "history") return;
@@ -813,7 +818,7 @@ function drawHistoryChart(plot, spec, values) {
     const px = x(ts);
     if (px < PAD.left + 30 || px > W - PAD.right - 30) continue;
     parts.push(`<line class="hist-axis" x1="${f(px)}" x2="${f(px)}" y1="${base}" y2="${base + 8}"/>`);
-    parts.push(`<text x="${f(px)}" y="${base + 32}" text-anchor="middle">${clockText(ts)}</text>`);
+    parts.push(`<text x="${f(px)}" y="${base + 32}" text-anchor="middle">${historyMinutes > 1440 ? dayText(ts) : clockText(ts)}</text>`);
   }
 
   // the measurements; a gap (backend not running) breaks the line
@@ -846,7 +851,7 @@ function drawHistoryChart(plot, spec, values) {
     const [ts, v] = pts.reduce((a, b) => (Math.abs(b[0] - historyAt) < Math.abs(a[0] - historyAt) ? b : a));
     if (Math.abs(ts - historyAt) > 3 * d.step) return (cross.innerHTML = "");
     const px = x(ts);
-    const label = `${clockText(ts, historyMinutes <= 60)} · ${valueText(spec, v)}`;
+    const label = `${clockText(ts, { seconds: historyMinutes <= 60, day: historyMinutes > 1440 })} · ${valueText(spec, v)}`;
     const boxW = label.length * 13 + 28;
     const bx = px + boxW + 16 > W - PAD.right ? px - boxW - 12 : px + 12;
     cross.innerHTML =
