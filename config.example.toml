@@ -23,21 +23,22 @@ idle_timeout_seconds = 60
 default_language = "en"     # "en" or "de"
 
 [hotspot]
-# Guest Wi-Fi on a USB stick, so phones can download photos via QR code.
+# Guest Wi-Fi, so phones can download photos via QR code. The built-in Wi-Fi
+# opens it in photobox mode (settings screen → Switch Wi-Fi mode).
 # deploy/setup-pi.sh adds this section with a random password.
 enabled = false
 ssid = "Photobox"
 password = ""               # 8–63 characters; only shown as QR code
 country = "DE"
 channel = 36                # 5 GHz only: 36, 40, 44 or 48 (short range)
-address = "10.42.0.1"       # must match deploy/hotspot/30-photobox-guestwifi.network
+address = "10.42.0.1"       # must match deploy/hotspot/10-photobox-wlan0-guest.network
 port = 80
 link_seconds = 300          # a photo link is valid for 5 minutes
 
 [admin_wifi]
 # Standalone mode: the built-in Wi-Fi opens this network for the operator
-# (laptop, SSH) instead of joining the home Wi-Fi. Switched on the settings
-# screen. deploy/setup-pi.sh adds this section with a random password.
+# (laptop, SSH) instead of joining the home Wi-Fi or opening the guest Wi-Fi.
+# Switched on the settings screen. deploy/setup-pi.sh adds this section with a random password.
 enabled = false
 ssid = "Photobox-Admin"
 password = ""               # 8–63 characters; shown as QR code on the settings screen

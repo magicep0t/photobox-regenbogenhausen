@@ -36,25 +36,29 @@ Pi 4 (Debian 13 trixie, Raspberry Pi OS Lite 64-bit)
 │    ├─ 127.0.0.1:8000     touch UI + API (never exposed)
 │    └─ 10.42.0.1:80       guest phones only: captive portal + photo links
 ├─ photobox-kiosk.service  cage + Chromium --kiosk → 127.0.0.1:8000/?kiosk=1 on tty1
-├─ photobox-hotspot(-dns)  guest Wi-Fi "Photobox" on USB stick `guestwifi` (hostapd, 5 GHz ch 36)
-│                          + dnsmasq DNS-only (every name → 10.42.0.1)
-├─ photobox-netmode        built-in wlan0: home (wpa_supplicant@wlan0, DHCP client)
-│                          or standalone (photobox-admin-wifi: hostapd AP "Photobox-Admin",
-│                          2.4 GHz ch 6, 192.168.73.1/24, networkd DHCP .100–.149, no router/DNS)
+├─ photobox-netmode        built-in wlan0 (one radio, no USB stick), one job at a time:
+│    home        wpa_supplicant@wlan0, DHCP client (maintenance at home)
+│    standalone  photobox-admin-wifi: hostapd AP "Photobox-Admin", 2.4 GHz ch 6,
+│                192.168.73.1/24, networkd DHCP .100–.149, no router/DNS (maintenance away)
+│    photobox    photobox-hotspot(-dns): guest AP "Photobox", 5 GHz ch 36, 10.42.0.1/24,
+│                dnsmasq DNS-only (every name → 10.42.0.1), nft table only while it runs.
+│                No Wi-Fi maintenance in this mode (cable or touchscreen)
 └─ polkit 50-photobox.rules  user photobox may only: power off, reboot, start
-                             photobox-netmode@{home,standalone} and photobox-ssh-password@{on,off}
+                             photobox-netmode@{home,standalone,photobox} and photobox-ssh-password@{on,off}
 ```
 
 Hardware: Pi 4 2 GB, HDMI touchscreen 1920×1200 with USB touch "CXDIS"
 (0416:c168; reports every tap also as mouse), Raspberry Pi Camera Module 3
-(IMX708, autofocus; OV5647 also supported), USB Wi-Fi stick RTL8822BU (rtw88).
+(IMX708, autofocus; OV5647 and Camera Module v2 IMX219 also work). Built-in Wi-Fi
+BCM43455: max. one AP, AP+STA only on one channel → modes instead of a USB stick (removed 2026-11).
 Later: gphoto2 camera, printer (CUPS), GPIO buzzer, branding.
 
 Screen layout: stage (preview/layers) left, menu column 260 px right.
 UI states (`frontend/app.js`):
 `live → countdown → result → live`, `live → gallery → viewer`,
 `result|viewer → share` (QR ① Wi-Fi, ② photo link), `live → wifi`,
-`live → settings → confirm | help | power1 → power2 → powering | rebooting`.
+`live → settings → netmode | confirm | help | power1 → power2 → powering | rebooting`.
+"To phone" buttons only while `config.hotspot` (= photobox mode; updated from `/api/status`).
 Tap on the live preview takes a photo. Idle timeout 60 s back to live (share
 closes, link stays valid; settings/confirm/help ×5). Help (settings → Help) renders
 `HELP` from `i18n.js` (sections with `when` = `/api/config` flag, `**bold**`, `{placeholders}`). A capture-phase click guard drops
@@ -74,29 +78,34 @@ backend/photobox/
                    LensPosition, switch to still config, then back
   camera/mock.py   Pillow test images (dev/tests)
   camera/unavailable.py  UnavailableCamera: notice frame "Kamera nicht gefunden", capture → 503
-  photos.py        PhotoStore: names YYYYMMDD-HHMMSS-xxxxxx.jpg, thumbs in .thumbs/ (480 px), count()
+  photos.py        PhotoStore: names YYYYMMDD-HHMMSS-xxxxxx.jpg, thumbs in .thumbs/ (480 px), count(),
+                   count_since(), taken_total()/record_taken() (counter ../photo-stats.json, survives
+                   deleting photos)
   share.py         ShareLinks (random tokens, TTL, active()), SignedIn (portal "Done" per IP),
                    QR SVGs (segno), connectivity-probe answers, phone HTML pages (EN/DE)
   system.py        status collectors (ip -j, networkctl --json, iw station dump, ss, /sys, vcgencmd,
-                   timedatectl), parsers, execute() for [system] commands
+                   timedatectl), parsers, execute() for [system] commands; MODES; wlan0 "role"
+                   home|admin|guest
 backend/tests/     test_app.py, test_share.py, test_system.py (pytest, mock camera)
 frontend/          index.html (SVG icon symbols, layers), app.js (states/menus), app.css, i18n.js (TEXTS + HELP)
 deploy/
   deploy.sh        laptop → Pi: tests, rsync backend/frontend/deploy to /opt/photobox (root-owned),
-                   reinstall changed units/hotspot/polkit/udev, restart what changed, health check.
+                   reinstall changed units/polkit/udev, re-apply the network mode if hotspot/admin
+                   changed, restart what changed, health check.
                    Options: --dry-run --no-tests --host=ADDR. Reads deploy/.env (PHOTOBOX_HOST,
                    PHOTOBOX_SSH_USER, PHOTOBOX_SSH_OPTS)
   setup-pi.sh      idempotent base setup as root: apt packages, user photobox (video,input,render),
                    dirs, polkit, config_default() adds missing config keys (never overwrites),
-                   random hotspot/admin passwords, stick rename .link, udev, enable units,
+                   random hotspot/admin passwords, removes old USB-stick files, udev, enable units,
                    disables wpa_supplicant@wlan0 autostart. Re-run after deploys adding system parts
   systemd/         photobox, photobox-kiosk, photobox-hotspot, photobox-hotspot-dns, photobox-netmode,
                    photobox-netmode@, photobox-admin-wifi, photobox-ssh-password@
-  hotspot/         hostapd-conf.py guest|admin (writes /run/…/hostapd.conf from config.toml),
-                   30-photobox-guestwifi.network (10.42.0.1/24, DHCP, emits router+DNS),
-                   hotspot.nft (guests: only DHCP, DNS, :80, ping; no forwarding)
-  admin/           netmode.sh apply|set MODE (mode file /etc/photobox/network-mode; standalone copies
-                   10-photobox-wlan0-ap.network to /run/systemd/network/), ssh-password.sh on|off
+  hotspot/         hostapd-conf.py guest|admin (writes /run/…/hostapd.conf from config.toml, both wlan0),
+                   10-photobox-wlan0-guest.network (10.42.0.1/24, DHCP, emits router+DNS),
+                   hotspot.nft (wlan0 guests: only DHCP, DNS, :80, ping; no forwarding)
+  admin/           netmode.sh apply|set home|standalone|photobox (mode file /etc/photobox/network-mode;
+                   copies 10-photobox-wlan0-ap/-guest.network to /run/systemd/network/, beats
+                   20-wlan0.network), ssh-password.sh on|off
                    (/etc/ssh/sshd_config.d/05-photobox-password.conf, sshd -t, reload)
   polkit/50-photobox.rules   udev/70-photobox-touch.rules (LIBINPUT_IGNORE_DEVICE on the mouse half)
   kiosk/cursors/default/ invisible Xcursor theme named "default" (cage ignores XCURSOR_THEME); kiosk unit sets XCURSOR_PATH
@@ -107,11 +116,12 @@ docs/PLAN.md       phases 0–7 (all done) and later ideas
 ## API
 
 Touch side (127.0.0.1:8000): `GET /api/health` (build, camera), `GET /api/config`
-(UI flags: hotspot, link_seconds, power_off, reboot, network_mode, ssh_password, camera),
+(UI flags: hotspot = phone sharing on now, hotspot_enabled, link_seconds, power_off, reboot, network_mode, ssh_password, camera),
 `GET /api/stream` (MJPEG), `GET /api/snapshot`, `POST /api/capture` (503 = no camera),
 `GET /api/photos?limit`, `GET /photos/{name}`, `GET /thumbs/{name}`,
-`GET /api/hotspot`, `POST /api/share/{name}` (link + QR, `link_seconds`=300),
-`GET /api/status`, `POST /api/network-mode {"mode"}`, `POST /api/ssh-password {"enabled"}`,
+`GET /api/hotspot`, `POST /api/share/{name}` (link + QR, `link_seconds`=300; both 409
+outside photobox mode, always on if no `network_mode_command`),
+`GET /api/status` (+ `usage` {photos_24h, photos_total, photos_stored}, `hotspot`), `POST /api/network-mode {"mode"}`, `POST /api/ssh-password {"enabled"}`,
 `POST /api/reboot`, `POST /api/power-off`. Actions return 404 if their
 `[system] *_command` is empty; `{mode}`/`{state}` are filled in.
 
@@ -135,7 +145,7 @@ Cable end0 via netplan (DHCP). Kiosk screenshot:
 
 ```bash
 cd backend && python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python -m pytest -q                                   # 62 tests
+.venv/bin/python -m pytest -q                                   # 67 tests
 PHOTOBOX_CONFIG=../config.local.toml .venv/bin/python -m photobox   # mock camera, :8765, portal :8766
 ```
 

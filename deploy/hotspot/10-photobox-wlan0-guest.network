@@ -1,10 +1,13 @@
-# Guest hotspot network (systemd-networkd), see deploy/hotspot/.
+# Built-in Wi-Fi as guest hotspot (photobox mode), see deploy/admin/netmode.sh.
+# Copied to /run/systemd/network/ only in photobox mode, where it takes
+# precedence over the home Wi-Fi config 20-wlan0.network.
+#
 # The Pi is 10.42.0.1 and hands out addresses to phones. It announces itself
 # as router and DNS server, so phones run their connectivity checks against
 # it and find the captive portal (see backend/photobox/share.py). Nothing is
 # forwarded: there is no internet in this network.
 [Match]
-Name=guestwifi
+Name=wlan0
 
 [Link]
 RequiredForOnline=no

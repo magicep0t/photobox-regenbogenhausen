@@ -1,9 +1,10 @@
 #!/usr/sbin/nft -f
-# Firewall for the guest hotspot (interface "guestwifi").
+# Firewall for the guest hotspot (photobox mode: built-in Wi-Fi "wlan0").
 # Phones may only get an address (DHCP), ask the Pi's DNS and open the
 # captive portal / photo download page;
 # no SSH, no other services on the Pi, no routing into other networks.
-# Loaded by photobox-hotspot.service; touches only its own table.
+# Loaded by photobox-hotspot.service and removed again when it stops (in the
+# other modes wlan0 is the operator's network); touches only its own table.
 
 table inet photobox_hotspot {}
 delete table inet photobox_hotspot
@@ -11,7 +12,7 @@ delete table inet photobox_hotspot
 table inet photobox_hotspot {
 	chain input {
 		type filter hook input priority filter - 10; policy accept;
-		iifname "guestwifi" jump guests
+		iifname "wlan0" jump guests
 	}
 
 	chain guests {
@@ -25,7 +26,7 @@ table inet photobox_hotspot {
 
 	chain forward {
 		type filter hook forward priority filter - 10; policy accept;
-		iifname "guestwifi" drop
-		oifname "guestwifi" drop
+		iifname "wlan0" drop
+		oifname "wlan0" drop
 	}
 }

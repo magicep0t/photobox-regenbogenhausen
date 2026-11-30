@@ -21,12 +21,13 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-MODES = ("home", "standalone")
+# home / standalone: maintenance over Wi-Fi; photobox: guest hotspot for phones
+MODES = ("home", "standalone", "photobox")
 # drop-in written by deploy/admin/ssh-password.sh; sshd reads it before 10-*.conf
 SSH_PASSWORD_DROPIN = Path("/etc/ssh/sshd_config.d/05-photobox-password.conf")
 
-# what each interface is for (see deploy/)
-WIFI, CABLE, GUEST = "wlan0", "end0", "guestwifi"
+# the built-in Wi-Fi (its job depends on the mode, see deploy/admin/netmode.sh) and the cable
+WIFI, CABLE = "wlan0", "end0"
 
 # vcgencmd get_throttled bits
 THROTTLE_FLAGS = {
@@ -169,19 +170,21 @@ def network_mode(mode_file: Path) -> str:
 
 
 def collect_network(mode_file: Path) -> dict:
+    mode = network_mode(mode_file)
     ifaces = _interfaces()
     neighbours = _neighbours()
     networks = []
-    for name, role in ((WIFI, "wifi"), (CABLE, "cable"), (GUEST, "guest")):
+    for name, kind in ((WIFI, "wifi"), (CABLE, "cable")):
         if name not in ifaces:
-            if name == GUEST:
-                networks.append({"id": role, "iface": name, "present": False})
             continue
         link = _networkd(name)
         is_ap = link.get("WirelessLanInterfaceTypeString") == "ap"
+        # what the Wi-Fi is doing: joined the home Wi-Fi, admin Wi-Fi or guest hotspot
+        role = kind if kind == "cable" else ("home" if not is_ap else "guest" if mode == "photobox" else "admin")
         dhcp_server = "DHCPServer" in link
         entry = {
-            "id": role,
+            "id": kind,
+            "role": role,
             "iface": name,
             "present": True,
             "up": ifaces[name]["up"] or link.get("OperationalState") in ("routable", "carrier", "degraded"),
@@ -196,7 +199,7 @@ def collect_network(mode_file: Path) -> dict:
             entry["dhcp_leases"] = len(parse_leases(link))
             entry["dhcp_pool"] = pool.get("PoolSize")
         networks.append(entry)
-    return {"mode": network_mode(mode_file), "networks": networks}
+    return {"mode": mode, "networks": networks}
 
 
 def collect_ssh() -> dict:

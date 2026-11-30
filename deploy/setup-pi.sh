@@ -28,7 +28,7 @@ DEBIAN_FRONTEND=noninteractive apt-get -y install --no-install-recommends \
   dnsmasq-base \
   iw
 # python3-segno: QR codes. hostapd, dnsmasq-base, nftables, rfkill: guest
-# hotspot for phones (dnsmasq-base has no service of its own).
+# hotspot and admin Wi-Fi (dnsmasq-base has no service of its own).
 # iw: list of connected devices on the settings screen.
 # fake-hwclock: the Pi has no RTC; restore the last known time at boot so
 #               photo timestamps are sane before (or without) NTP.
@@ -95,10 +95,11 @@ config_default system reboot_command '["systemctl", "reboot"]'
 config_default system network_mode_command '["systemctl", "start", "--no-block", "photobox-netmode@{mode}.service"]'
 config_default system ssh_password_command '["systemctl", "start", "photobox-ssh-password@{state}.service"]'
 
-echo "== Network mode (home Wi-Fi or own admin Wi-Fi) =="
-# The built-in Wi-Fi either joins the home network or, in standalone mode,
-# opens its own admin Wi-Fi (deploy/admin/netmode.sh). wpa_supplicant@wlan0
-# is then started by photobox-netmode.service instead of at boot by itself.
+echo "== Network mode (home Wi-Fi, admin Wi-Fi or guest hotspot) =="
+# The built-in Wi-Fi joins the home network (home), opens its own admin Wi-Fi
+# (standalone) or the guest hotspot for phones (photobox), see
+# deploy/admin/netmode.sh. wpa_supplicant@wlan0 is then started by
+# photobox-netmode.service instead of at boot by itself.
 [ -f /etc/photobox/network-mode ] || echo home > /etc/photobox/network-mode
 if ! python3 -c 'import sys, tomllib; sys.exit(0 if "admin_wifi" in tomllib.load(open(sys.argv[1], "rb")) else 1)' "$CONFIG"; then
   config_default admin_wifi password "\"$(random_password)\""
@@ -107,33 +108,19 @@ if ! python3 -c 'import sys, tomllib; sys.exit(0 if "admin_wifi" in tomllib.load
 fi
 systemctl disable wpa_supplicant@wlan0.service 2>/dev/null || true
 
-echo "== Guest hotspot (USB Wi-Fi stick) =="
-# The built-in Wi-Fi stays in the home network; a USB stick serves the
-# 5 GHz hotspot that guests' phones join to download their photos.
-STICK=""
-for dev in /sys/class/net/*; do
-  [ -d "$dev/wireless" ] || [ -d "$dev/phy80211" ] || continue
-  [ "$(basename "$dev")" = guestwifi ] && { STICK=guestwifi; break; }
-  case "$(readlink -f "$dev/device")" in *usb*) STICK="$(basename "$dev")"; break ;; esac
-done
-install -m 644 "$SCRIPT_DIR/hotspot/30-photobox-guestwifi.network" /etc/systemd/network/
-if [ -n "$STICK" ]; then
-  if [ "$STICK" != guestwifi ]; then
-    MAC="$(cat "/sys/class/net/$STICK/address")"
-    printf '%s\n' \
-      "# USB Wi-Fi stick for the photobox guest hotspot (found by setup-pi.sh)" \
-      "[Match]" "PermanentMACAddress=$MAC" "" "[Link]" "Name=guestwifi" \
-      > /etc/systemd/network/10-photobox-guestwifi.link
-    echo "Wi-Fi stick $STICK ($MAC) will be named 'guestwifi' (after replug or reboot)."
-  fi
-  if ! grep -q '^\[hotspot\]' "$CONFIG"; then
-    # random password; guests never type it, it's in the QR code
-    PASSWORD="$(random_password)"
-    printf '\n[hotspot]\nenabled = true\nssid = "Photobox"\npassword = "%s"\n' "$PASSWORD" >> "$CONFIG"
-  fi
-else
-  echo "No USB Wi-Fi stick found: hotspot not enabled (plug one in and run this again)."
+echo "== Guest hotspot (photobox mode) =="
+# In photobox mode the built-in Wi-Fi serves the 5 GHz hotspot that guests'
+# phones join to download their photos.
+if ! grep -q '^\[hotspot\]' "$CONFIG"; then
+  # random password; guests never type it, it's in the QR code
+  PASSWORD="$(random_password)"
+  printf '\n[hotspot]\nenabled = true\nssid = "Photobox"\npassword = "%s"\n' "$PASSWORD" >> "$CONFIG"
 fi
+# Up to 2026-11 the hotspot ran on a USB Wi-Fi stick named "guestwifi":
+# remove its leftovers (link name, network config, autostart on plug-in).
+rm -f /etc/systemd/network/10-photobox-guestwifi.link /etc/systemd/network/30-photobox-guestwifi.network
+systemctl disable photobox-hotspot.service photobox-hotspot-dns.service 2>/dev/null || true
+rm -rf /etc/systemd/system/sys-subsystem-net-devices-guestwifi.device.wants
 # the config now holds the hotspot password: readable for the backend only
 chown root:photobox "$CONFIG"
 chmod 640 "$CONFIG"
@@ -149,8 +136,8 @@ udevadm trigger --subsystem-match=input --action=change
 echo "== systemd services =="
 install -m 644 "$SCRIPT_DIR"/systemd/*.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable photobox.service photobox-kiosk.service photobox-hotspot.service photobox-hotspot-dns.service \
-  photobox-netmode.service
+# photobox-hotspot(-dns) and photobox-admin-wifi are started by the network mode
+systemctl enable photobox.service photobox-kiosk.service photobox-netmode.service
 networkctl reload
 
 echo "Done. Reboot to start the kiosk, or: systemctl start photobox-kiosk"

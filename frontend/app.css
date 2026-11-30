@@ -265,6 +265,26 @@ img { -webkit-user-drag: none; }
 .st-admin { display: flex; gap: 20px; align-items: center; margin-top: 12px; }
 .st-admin .qr { width: 210px; flex: none; padding: 10px; border-radius: 14px; }
 
+/* ---------- Wi-Fi mode ---------- */
+
+#netmode { padding: 28px 32px; }
+[data-state="netmode"] #netmode { display: flex; flex-direction: column; gap: 24px; }
+#netmode h2 { margin: 0; font-size: 44px; }
+#netmode-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.nm-card {
+  padding: 22px 26px;
+  border-radius: 20px;
+  border: 3px solid transparent;
+  background: var(--panel);
+  font-size: 27px;
+  line-height: 1.4;
+}
+.nm-card.active { border-color: var(--accent); }
+.nm-card h3 { display: flex; align-items: center; gap: 16px; margin: 0 0 12px; font-size: 36px; color: var(--accent); }
+.nm-card h3 .st-badge { font-size: 22px; }
+.nm-card p { margin: 0 0 10px; }
+.nm-hint { margin: 0; font-size: 26px; color: var(--muted); }
+
 /* ---------- help ---------- */
 
 #help {

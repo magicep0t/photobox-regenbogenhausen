@@ -99,9 +99,10 @@ fi
 if changed 'deploy/systemd/'; then
   remote 'sudo systemctl try-restart photobox-hotspot.service photobox-hotspot-dns.service'
 fi
-if changed 'deploy/hotspot/'; then
-  remote 'sudo install -m 644 /opt/photobox/deploy/hotspot/*.network /etc/systemd/network/ && sudo networkctl reload && sudo systemctl try-restart photobox-hotspot.service'
-  echo "hotspot updated"
+if changed 'deploy/hotspot/' || changed 'deploy/admin/'; then
+  # re-apply the current network mode (copies its wlan0 config to /run)
+  remote 'sudo systemctl try-restart photobox-hotspot.service photobox-admin-wifi.service; sudo bash /opt/photobox/deploy/admin/netmode.sh apply >/dev/null'
+  echo "network mode re-applied"
 fi
 if changed 'deploy/polkit/'; then
   remote 'sudo rm -f /etc/polkit-1/rules.d/50-photobox-power-off.rules && sudo install -m 644 /opt/photobox/deploy/polkit/*.rules /etc/polkit-1/rules.d/'

@@ -5,7 +5,8 @@
 //         live → wifi (hotspot QR code) → live
 //         live → settings (status over the preview) → live
 //         settings → help → settings
-//         settings → confirm → settings      (network mode, SSH, restart)
+//         settings → netmode → settings      (Wi-Fi mode: home / standalone / photobox)
+//         settings → confirm → settings      (SSH, restart)
 //         settings → power1 → power2 → powering (two confirmations)
 //         settings → confirm → rebooting
 
@@ -35,13 +36,15 @@ const powerIcon = $("#power-icon");
 const statsEl = $("#stats");
 const helpEl = $("#help");
 const helpSections = $("#help-sections");
+const netmodeCards = $("#netmode-cards");
 
 let config = {
   countdown_seconds: 3,
   mirror_preview: true,
   idle_timeout_seconds: 60,
   default_language: "en",
-  hotspot: false,
+  hotspot: false, // "To phone" right now (only in photobox mode; the status updates it)
+  hotspot_enabled: false,
   link_seconds: 300,
   power_off: false,
   reboot: false,
@@ -80,17 +83,16 @@ const liveMenu = (disabled) => [
 
 // The buttons show what they will do; they are off until the status is known.
 function settingsMenu() {
-  const mode = status?.mode;
   const password = status?.ssh?.password;
   return [
     { key: "back", icon: "back", primary: true, action: goLive },
     { key: "help", icon: "help", compact: true, action: openHelp },
     {
-      key: mode === "standalone" ? "to_home" : "to_standalone",
+      key: "switch_wifi",
       icon: "wifi",
       compact: true,
-      disabled: !mode,
-      action: () => askNetworkMode(mode === "standalone" ? "home" : "standalone"),
+      disabled: !status?.mode,
+      action: openNetmode,
       when: config.network_mode,
     },
     {
@@ -125,6 +127,17 @@ const MENUS = {
   share: () => [{ key: "back", icon: "back", primary: true, action: closeShare }],
   wifi: () => [{ key: "back", icon: "back", primary: true, action: goLive }],
   settings: settingsMenu,
+  // the current mode can't be chosen again
+  netmode: () => [
+    { key: "cancel", icon: "back", primary: true, action: openSettings },
+    ...NET_MODES.map((mode) => ({
+      key: `mode_${mode}`,
+      icon: NET_MODE_ICONS[mode],
+      grow: true,
+      disabled: status?.mode === mode,
+      action: () => switchNetworkMode(mode),
+    })),
+  ],
   help: () => [
     { key: "back", icon: "back", primary: true, action: openSettings },
     { key: "language", icon: "language", small: true, action: toggleLanguage },
@@ -171,7 +184,7 @@ function renderMenu() {
 // states that show the question/goodbye box
 const BOX_STATES = ["power1", "power2", "powering", "confirm", "rebooting"];
 // states during which the status keeps updating
-const STATUS_STATES = ["settings", "confirm", "power1", "power2"];
+const STATUS_STATES = ["settings", "netmode", "confirm", "power1", "power2"];
 // states that are for reading or watching, so the idle timeout is longer
 const SLOW_STATES = [...STATUS_STATES, "help"];
 
@@ -192,6 +205,7 @@ function applyTexts() {
   if (BOX_STATES.includes(state)) renderBox();
   if (status) renderStatus();
   if (state === "help") renderHelp();
+  if (state === "netmode") renderNetmode();
   renderMenu();
 }
 
@@ -525,9 +539,11 @@ async function refreshStatus() {
     console.error("status failed", err);
     return;
   }
+  config.hotspot = !!status.hotspot; // the Wi-Fi mode decides about "To phone"
   if (!STATUS_STATES.includes(state)) return;
   renderStatus();
-  if (state === "settings") renderMenu(); // button labels depend on the status
+  if (state === "netmode") renderNetmode();
+  if (state === "settings" || state === "netmode") renderMenu(); // buttons depend on the status
 }
 
 const fmt = (key, values) => t(key).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
@@ -570,25 +586,17 @@ function renderStatus() {
 
   // network
   const netCard = card("st_network");
-  netCard.append(row(t("st_mode"), el("span", "st-badge", t(s.mode === "standalone" ? "mode_standalone" : "mode_home"))));
+  netCard.append(row(t("st_mode"), el("span", "st-badge", t(`mode_${s.mode}`))));
   const wifi = net("wifi");
   if (wifi) {
-    const label = wifi.ap ? t("st_admin_wifi") : t("st_wifi");
-    const what = wifi.ap ? wifi.ssid ?? s.admin_wifi?.ssid : wifi.ssid ? wifi.ssid : t("st_not_connected");
+    const label = t(ROLE_LABELS[wifi.role] ?? "st_wifi");
+    const what = wifi.ap ? wifi.ssid ?? (wifi.role === "admin" ? s.admin_wifi?.ssid : null) : wifi.ssid ? wifi.ssid : t("st_not_connected");
     netCard.append(row(label, [what, ips(wifi)].filter(Boolean).join(" · "), wifi.ssid || wifi.ap ? null : "st-warn"));
     netCard.append(row("", dhcpText(wifi), "st-sub"));
   }
   const cable = net("cable");
   if (cable) {
     netCard.append(row(t("st_cable"), ips(cable) ?? t("st_not_connected"), ips(cable) ? null : "st-sub"));
-  }
-  const guest = net("guest");
-  if (guest) {
-    if (!guest.present) netCard.append(row(t("st_guest"), t("st_no_stick"), "st-warn"));
-    else {
-      netCard.append(row(t("st_guest"), [guest.ssid ?? t("st_off"), ips(guest)].filter(Boolean).join(" · ")));
-      netCard.append(row("", dhcpText(guest), "st-sub"));
-    }
   }
   if (s.admin_wifi) {
     const box = el("div", "st-admin");
@@ -600,9 +608,9 @@ function renderStatus() {
 
   // connected devices (on the Pi's own access points)
   const devCard = card("st_devices");
-  const aps = s.networks.filter((n) => n.present && n.ap);
+  const aps = s.networks.filter((n) => n.ap);
   for (const n of aps) {
-    devCard.append(el("div", "st-sub", `${n.id === "guest" ? t("st_guest") : t("st_admin_wifi")} (${n.clients.length})`));
+    devCard.append(el("div", "st-sub", `${t(ROLE_LABELS[n.role] ?? "st_wifi")} (${n.clients.length})`));
     for (const c of n.clients) {
       const d = el("div", "st-device");
       d.append(
@@ -613,6 +621,15 @@ function renderStatus() {
     }
   }
   if (!aps.length) devCard.append(el("div", "st-sub", t("st_none")));
+
+  // usage
+  const u = s.usage;
+  const useCard = card(
+    "st_usage",
+    row(t("st_photos_24h"), String(u.photos_24h)),
+    row(t("st_photos_total"), String(u.photos_total)),
+    row(t("st_photos_stored"), String(u.photos_stored)),
+  );
 
   // ssh
   const ssh = s.ssh;
@@ -639,7 +656,6 @@ function renderStatus() {
     row(t("st_load"), `${y.load[0]} / ${y.cpus}`),
     row(t("st_memory"), y.mem_total_mb ? `${y.mem_used_mb} / ${y.mem_total_mb} MB` : null),
     row(t("st_disk"), y.disk_free_gb != null ? `${y.disk_free_gb} / ${y.disk_total_gb} GB` : null),
-    row(t("st_photos"), String(y.photos)),
     row(t("st_camera"), y.camera === "unavailable" ? t("st_camera_missing") : y.camera.replace(/^picamera2 \((.*)\)$/, "$1"), y.camera === "unavailable" ? "st-bad" : null),
     row(
       t("st_time"),
@@ -653,7 +669,7 @@ function renderStatus() {
   const left = el("div");
   left.style.display = "grid";
   left.style.gap = "20px";
-  left.append(netCard, devCard);
+  left.append(netCard, devCard, useCard);
   const right = el("div");
   right.style.display = "grid";
   right.style.gap = "20px";
@@ -688,8 +704,8 @@ function renderHelp() {
     countdown: config.countdown_seconds,
     idle: config.idle_timeout_seconds,
     link_min: Math.round(config.link_seconds / 60),
-    admin_ssid: status?.admin_wifi?.ssid ?? "Photobox-Admin",
-    admin_ip: status?.admin_wifi?.address ?? "192.168.73.1",
+    admin_ssid: ADMIN_SSID(),
+    admin_ip: status?.admin_wifi?.address ?? ADMIN_IP,
   };
   helpSections.replaceChildren(
     ...HELP[lang].filter((s) => !s.when || config[s.when]).map((s) => {
@@ -736,19 +752,47 @@ async function post(url, body) {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
-function askNetworkMode(mode) {
-  const standalone = mode === "standalone";
-  ask({
-    title: standalone ? "q_standalone" : "q_home",
-    text: standalone ? "q_standalone_text" : "q_home_text",
-    values: { ssid: status?.admin_wifi?.ssid ?? "Photobox-Admin", ip: "192.168.73.1" },
-    icon: "wifi",
-    yes: "switch_confirm",
-    run: async () => {
-      await post("/api/network-mode", { mode });
-      showToast(t("switching"), "info");
-    },
-  });
+// ---------- Wi-Fi mode: home / standalone / photobox ----------
+
+// The built-in Wi-Fi does one job at a time (see deploy/admin/netmode.sh).
+const NET_MODES = ["home", "standalone", "photobox"];
+const NET_MODE_ICONS = { home: "wifi", standalone: "key", photobox: "phone" };
+// what the built-in Wi-Fi is doing (status "role") → label
+const ROLE_LABELS = { home: "st_wifi", admin: "st_admin_wifi", guest: "st_guest", cable: "st_cable" };
+
+function openNetmode() {
+  renderNetmode();
+  setState("netmode");
+}
+
+function renderNetmode() {
+  const values = { ssid: ADMIN_SSID(), ip: ADMIN_IP };
+  netmodeCards.replaceChildren(
+    ...NET_MODES.map((mode) => {
+      const active = status?.mode === mode;
+      const c = el("section", "nm-card" + (active ? " active" : ""));
+      const h = el("h3", null, t(`mode_${mode}`));
+      if (active) h.append(el("span", "st-badge", t("mode_active")));
+      c.append(h, el("p", null, fmt(`netmode_${mode}_text`, values)));
+      if (mode !== "photobox" && config.hotspot_enabled) c.append(el("p", "st-sub", t("netmode_no_phone")));
+      return c;
+    }),
+  );
+}
+
+const ADMIN_IP = "192.168.73.1";
+const ADMIN_SSID = () => status?.admin_wifi?.ssid ?? "Photobox-Admin";
+
+async function switchNetworkMode(mode) {
+  try {
+    await post("/api/network-mode", { mode });
+  } catch (err) {
+    console.error("network mode failed", err);
+    showToast(t("error_settings"));
+    return;
+  }
+  showToast(t("switching"), "info");
+  openSettings();
 }
 
 function askSshPassword(enabled) {

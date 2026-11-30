@@ -40,7 +40,7 @@ class HotspotConfig:
 
     The backend only shows the QR codes and serves single photos to the
     hotspot network via short-lived links; the hotspot itself is run by
-    photobox-hotspot.service.
+    photobox-hotspot.service on the built-in Wi-Fi, in photobox mode only.
     """
 
     enabled: bool = False
@@ -57,8 +57,9 @@ class HotspotConfig:
 class AdminWifiConfig:
     """Wi-Fi for the operator in standalone mode (built-in Wi-Fi as access point).
 
-    In home mode the built-in Wi-Fi joins the home network instead. The
-    settings screen switches between the two (see deploy/admin/netmode.sh).
+    In home mode the built-in Wi-Fi joins the home network instead, in
+    photobox mode it serves the guest hotspot. The settings screen switches
+    between the three (see deploy/admin/netmode.sh).
     """
 
     enabled: bool = False

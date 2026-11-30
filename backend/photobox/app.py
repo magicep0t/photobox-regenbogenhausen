@@ -137,7 +137,8 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             "mirror_preview": cfg.ui.mirror_preview,
             "idle_timeout_seconds": cfg.ui.idle_timeout_seconds,
             "default_language": cfg.ui.default_language,
-            "hotspot": hotspot.enabled,
+            "hotspot": hotspot_active(),  # "To phone" buttons (the status updates it)
+            "hotspot_enabled": hotspot.enabled,  # the feature exists (help texts)
             "link_seconds": hotspot.link_seconds,
             "power_off": bool(cfg.system.power_off_command),
             "reboot": bool(cfg.system.reboot_command),
@@ -187,6 +188,10 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
                 await asyncio.to_thread(cam.capture, Path(tmp))
                 os.chmod(tmp, 0o640)
                 os.replace(tmp, path)
+                try:
+                    store.record_taken()
+                except OSError:
+                    log.exception("Could not update the photo counter")
             except CameraUnavailable:
                 Path(tmp).unlink(missing_ok=True)
                 raise HTTPException(503, "Camera not available") from None
@@ -219,9 +224,19 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
 
     # ------------------------------------------------------------ phone sharing
 
+    def hotspot_active() -> bool:
+        """Guest Wi-Fi on right now? It runs only in photobox mode (built-in Wi-Fi)."""
+        if not hotspot.enabled:
+            return False
+        if not cfg.system.network_mode_command:
+            return True  # no network modes (e.g. on a laptop): always on
+        return system.network_mode(cfg.system.network_mode_file) == "photobox"
+
     def require_hotspot():
         if not hotspot.enabled:
             raise HTTPException(404, "Hotspot is not enabled")
+        if not hotspot_active():
+            raise HTTPException(409, "The guest Wi-Fi is only on in photobox mode")
 
     @app.get("/api/hotspot")
     async def hotspot_info():
@@ -271,7 +286,12 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             data = system.collect_network(cfg.system.network_mode_file)
             data["ssh"] = system.collect_ssh()
             data["system"] = system.collect_system(cfg.photos_dir)
-            data["system"]["photos"] = store.count()
+            data["usage"] = {
+                "photos_24h": store.count_since(24 * 3600),
+                "photos_total": store.taken_total(),
+                "photos_stored": store.count(),
+            }
+            data["hotspot"] = hotspot_active()
             data["system"]["camera"] = cam.name
             data["system"]["build"] = build_file.read_text().strip() if build_file.is_file() else "dev"
             admin = cfg.admin_wifi

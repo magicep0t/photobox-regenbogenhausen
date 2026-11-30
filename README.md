@@ -24,7 +24,6 @@ screen shows its status and switches between the two.
 | Raspberry Pi 4 (2 GB is enough) | with a cooler, it runs warm |
 | Raspberry Pi camera | Camera Module 3 recommended (autofocus) |
 | HDMI touchscreen | touch via USB; tested at 1920×1200 |
-| USB Wi-Fi stick with access-point mode | for guests' phones; tested: Realtek RTL8822BU |
 | microSD card or USB SSD | Raspberry Pi OS Lite 64-bit (Debian 13) |
 | A laptop | to install and update the booth over SSH |
 

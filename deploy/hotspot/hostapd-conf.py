@@ -4,10 +4,12 @@
     hostapd-conf.py guest /etc/photobox/config.toml /run/photobox-hotspot/hostapd.conf
     hostapd-conf.py admin /etc/photobox/config.toml /run/photobox-admin-wifi/hostapd.conf
 
-guest: the 5 GHz hotspot for guests' phones on the USB stick ([hotspot]),
+guest: the 5 GHz hotspot for guests' phones in photobox mode ([hotspot]),
        started by photobox-hotspot.service.
-admin: the operator's Wi-Fi on the built-in Wi-Fi in standalone mode
-       ([admin_wifi]), started by photobox-admin-wifi.service.
+admin: the operator's Wi-Fi in standalone mode ([admin_wifi]),
+       started by photobox-admin-wifi.service.
+
+Both use the built-in Wi-Fi (wlan0), one at a time.
 
 So config.toml is the only place to change names or passwords.
 """
@@ -20,7 +22,7 @@ GUEST_CHANNELS = (36, 40, 44, 48)  # 5 GHz only, no radar detection needed
 
 PROFILES = {
     # section, interface, default SSID, default channel
-    "guest": ("hotspot", "guestwifi", "Photobox", 36),
+    "guest": ("hotspot", "wlan0", "Photobox", 36),
     "admin": ("admin_wifi", "wlan0", "Photobox-Admin", 6),
 }
 

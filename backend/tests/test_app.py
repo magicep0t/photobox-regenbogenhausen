@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,7 @@ def test_ui_config_defaults(client):
         "idle_timeout_seconds": 60,
         "default_language": "en",
         "hotspot": False,
+        "hotspot_enabled": False,
         "link_seconds": 300,
         "power_off": False,
         "reboot": False,
@@ -101,3 +103,32 @@ def test_missing_config_file_gives_defaults(tmp_path):
     cfg = load_config(tmp_path / "missing.toml")
     assert cfg.host == "127.0.0.1"
     assert cfg.camera.driver == "picamera2"
+
+
+def test_photo_counters(tmp_path):
+    from photobox.photos import PhotoStore
+
+    photos = tmp_path / "photos"
+    photos.mkdir()
+    store = PhotoStore(photos)
+    assert (store.taken_total(), store.count_since(86400)) == (0, 0)
+    old = photos / "20260101-120000-aaaaaa.jpg"
+    old.write_bytes(b"x")
+    os.utime(old, (0, 0))  # long ago
+    (photos / "20261130-120000-bbbbbb.jpg").write_bytes(b"x")
+    assert store.count_since(86400) == 1
+    assert store.taken_total() == 2  # no counter yet: photos on disk
+    store.record_taken()  # first photo with a counter: starts from the disk
+    assert store.taken_total() == 2
+    store.record_taken()
+    assert store.taken_total() == 3
+    for p in photos.glob("*.jpg"):
+        p.unlink()  # photos deleted after a party: the counter stays
+    assert (store.count(), store.taken_total()) == (0, 3)
+
+
+def test_capture_counts_photos(client):
+    for _ in range(2):
+        assert client.post("/api/capture").status_code == 200
+    usage = client.get("/api/status").json()["usage"]
+    assert usage == {"photos_24h": 2, "photos_total": 2, "photos_stored": 2}

@@ -1,5 +1,5 @@
 [Unit]
-Description=Photobox network mode at boot (home Wi-Fi or own admin Wi-Fi)
+Description=Photobox network mode at boot (home Wi-Fi, admin Wi-Fi or guest hotspot)
 # see deploy/admin/netmode.sh; the booth never waits for this
 After=systemd-networkd.service
 Wants=systemd-networkd.service

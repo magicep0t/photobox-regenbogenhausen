@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import secrets
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -12,6 +15,8 @@ NAME_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}\.jpg$")
 
 
 THUMB_SIZE = (480, 480)
+# lives next to the photos directory, so it survives deleting all photos
+STATS_FILE = "photo-stats.json"
 
 
 @dataclass(frozen=True)
@@ -32,6 +37,7 @@ class PhotoStore:
     def __init__(self, directory: Path) -> None:
         self.directory = directory
         self.thumbs_dir = directory / ".thumbs"
+        self.stats_file = directory.parent / STATS_FILE
 
     def thumb(self, name: str) -> Path | None:
         """Return the thumbnail for photo ``name``, creating it on first use."""
@@ -74,3 +80,36 @@ class PhotoStore:
 
     def count(self) -> int:
         return sum(1 for p in self.directory.glob("*.jpg") if NAME_RE.match(p.name))
+
+    def count_since(self, seconds: float) -> int:
+        """Photos taken in the last ``seconds`` (by file time)."""
+        cutoff = time.time() - seconds
+        count = 0
+        for p in self.directory.glob("*.jpg"):
+            try:
+                if NAME_RE.match(p.name) and p.stat().st_mtime >= cutoff:
+                    count += 1
+            except OSError:
+                pass  # deleted meanwhile
+        return count
+
+    # ---- all photos ever taken (a counter, since photos get deleted after a party)
+
+    def _read_taken(self) -> int | None:
+        try:
+            return int(json.loads(self.stats_file.read_text())["taken"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def taken_total(self) -> int:
+        taken = self._read_taken()
+        return self.count() if taken is None else taken
+
+    def record_taken(self) -> None:
+        """Count one more photo; call after the photo is saved."""
+        taken = self._read_taken()
+        # no counter yet: start with the photos on disk (which include the new one)
+        taken = self.count() if taken is None else taken + 1
+        tmp = self.stats_file.with_name(f".{STATS_FILE}.tmp")
+        tmp.write_text(json.dumps({"taken": taken}) + "\n")
+        os.replace(tmp, self.stats_file)

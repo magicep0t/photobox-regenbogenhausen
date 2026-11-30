@@ -19,8 +19,8 @@ def listen_socket(host: str, port: int, freebind: bool = False) -> socket.socket
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     if freebind:
-        # bind even if the address doesn't exist yet (hotspot stick not plugged
-        # in or not up yet); connections arrive as soon as it does
+        # bind even if the address doesn't exist yet (not in photobox mode, or
+        # the hotspot not up yet); connections arrive as soon as it does
         sock.setsockopt(socket.SOL_IP, IP_FREEBIND, 1)
     sock.bind((host, port))
     return sock

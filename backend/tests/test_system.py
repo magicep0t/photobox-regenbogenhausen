@@ -5,14 +5,16 @@ from fastapi.testclient import TestClient
 
 from photobox import system
 from photobox.app import create_app
-from photobox.config import CameraConfig, Config, SystemConfig
+from photobox.config import CameraConfig, Config, HotspotConfig, SystemConfig
+
+DUMMY_WIFI_KEY = "not-a-real-key"  # hotspot tests only
 
 STATION_DUMP = """\
-Station 3a:1b:2c:3d:4e:5f (on guestwifi)
+Station 3a:1b:2c:3d:4e:5f (on wlan0)
 \tinactive time:\t120 ms
 \tsignal:  \t-48 [-50, -51] dBm
 \tconnected time:\t95 seconds
-Station aa:bb:cc:dd:ee:01 (on guestwifi)
+Station aa:bb:cc:dd:ee:01 (on wlan0)
 \tsignal:  \t-71 dBm
 \tconnected time:\t3 seconds
 """
@@ -82,7 +84,8 @@ def test_status_works_without_pi_tools(make_client):
     assert body["mode"] == "home"
     assert body["admin_wifi"] is None
     assert set(body["ssh"]) == {"active", "password", "sessions"}
-    assert body["system"]["photos"] == 0
+    assert body["usage"] == {"photos_24h": 0, "photos_total": 0, "photos_stored": 0}
+    assert body["hotspot"] is False
     assert body["system"]["camera"] == "mock"
 
 
@@ -127,3 +130,41 @@ def test_booth_starts_without_camera(tmp_path):
         assert c.post("/api/capture").status_code == 503
         assert c.get("/api/photos").json() == []
     assert not list((tmp_path / "photos").glob(".capture-*"))
+
+
+def test_photobox_mode_is_a_mode(make_client, tmp_path):
+    marker = tmp_path / "ran"
+    with make_client(network_mode_command=("sh", "-c", f"echo {{mode}} > {marker}")) as c:
+        assert c.post("/api/network-mode", json={"mode": "photobox"}).status_code == 202
+    assert marker.read_text().strip() == "photobox"
+
+
+def test_hotspot_only_in_photobox_mode(tmp_path):
+    mode_file = tmp_path / "network-mode"
+    cfg = Config(
+        photos_dir=tmp_path / "photos",
+        frontend_dir=tmp_path / "no-frontend",
+        camera=CameraConfig(driver="mock", preview_size=(320, 240), still_size=(640, 480)),
+        hotspot=HotspotConfig(enabled=True, password=DUMMY_WIFI_KEY, port=8799),
+        system=SystemConfig(network_mode_file=mode_file, network_mode_command=("true",)),
+    )
+    with TestClient(create_app(cfg)) as c:
+        name = c.post("/api/capture").json()["name"]
+        for mode, active in (("home", False), ("standalone", False), ("photobox", True)):
+            mode_file.write_text(mode + "\n")
+            config = c.get("/api/config").json()
+            assert (config["hotspot"], config["hotspot_enabled"]) == (active, True)
+            assert c.get("/api/status").json()["hotspot"] is active
+            assert c.get("/api/hotspot").status_code == (200 if active else 409)
+            assert c.post(f"/api/share/{name}").status_code == (200 if active else 409)
+
+
+def test_hotspot_always_on_without_network_modes(tmp_path):
+    cfg = Config(
+        photos_dir=tmp_path / "photos",
+        frontend_dir=tmp_path / "no-frontend",
+        camera=CameraConfig(driver="mock", preview_size=(320, 240), still_size=(640, 480)),
+        hotspot=HotspotConfig(enabled=True, password=DUMMY_WIFI_KEY, port=8799),
+    )
+    with TestClient(create_app(cfg)) as c:
+        assert c.get("/api/config").json()["hotspot"] is True

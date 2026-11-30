@@ -1,7 +1,8 @@
 [Unit]
 Description=Photobox admin Wi-Fi (standalone mode: built-in Wi-Fi as access point)
-# started and stopped by deploy/admin/netmode.sh, never together with the home Wi-Fi
-Conflicts=wpa_supplicant@wlan0.service
+# started and stopped by deploy/admin/netmode.sh, never together with the home
+# Wi-Fi or the guest hotspot
+Conflicts=wpa_supplicant@wlan0.service photobox-hotspot.service
 After=sys-subsystem-net-devices-wlan0.device
 
 [Service]

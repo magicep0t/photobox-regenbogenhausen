@@ -1,20 +1,21 @@
 [Unit]
-Description=Photobox guest hotspot for phones (hostapd)
-# runs while the USB Wi-Fi stick is plugged in (named by 10-photobox-guestwifi.link)
-BindsTo=sys-subsystem-net-devices-guestwifi.device
-After=sys-subsystem-net-devices-guestwifi.device
+Description=Photobox guest hotspot for phones (photobox mode: built-in Wi-Fi as access point)
+# started and stopped by deploy/admin/netmode.sh, never together with the
+# home Wi-Fi or the admin Wi-Fi (the built-in Wi-Fi has only one radio)
+Conflicts=wpa_supplicant@wlan0.service photobox-admin-wifi.service
+After=sys-subsystem-net-devices-wlan0.device
+Wants=photobox-hotspot-dns.service
 
 [Service]
 Type=exec
 RuntimeDirectory=photobox-hotspot
 RuntimeDirectoryMode=0700
-# Raspberry Pi OS soft-blocks new Wi-Fi devices until they are unblocked
 ExecStartPre=/usr/sbin/rfkill unblock wlan
+# the firewall only exists while the hotspot runs: in the other modes wlan0
+# is the operator's network and must not be filtered
 ExecStartPre=/usr/sbin/nft -f /opt/photobox/deploy/hotspot/hotspot.nft
 ExecStartPre=/usr/bin/python3 /opt/photobox/deploy/hotspot/hostapd-conf.py guest /etc/photobox/config.toml /run/photobox-hotspot/hostapd.conf
 ExecStart=/usr/sbin/hostapd /run/photobox-hotspot/hostapd.conf
+ExecStopPost=-/usr/sbin/nft delete table inet photobox_hotspot
 Restart=on-failure
 RestartSec=5
-
-[Install]
-WantedBy=sys-subsystem-net-devices-guestwifi.device
