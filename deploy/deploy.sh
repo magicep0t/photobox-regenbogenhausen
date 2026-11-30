@@ -114,6 +114,7 @@ if changed 'deploy/udev/'; then
 fi
 changed 'backend/' && RESTART_BACKEND=1
 changed 'frontend/' && RESTART_KIOSK=1   # reload the page in the kiosk browser
+changed 'deploy/kiosk/' && RESTART_KIOSK=1  # e.g. the cursor theme
 [ "$RESTART_BACKEND" = 1 ] && RESTART_KIOSK=1  # the kiosk's stream dies with the backend
 
 if [ "$RESTART_BACKEND" = 1 ]; then

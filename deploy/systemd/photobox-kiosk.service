@@ -22,6 +22,10 @@ StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=HOME=/var/lib/photobox
+# Touch only: an invisible cursor theme hides the pointer cage draws by itself.
+Environment=XCURSOR_PATH=/opt/photobox/deploy/kiosk/cursors
+Environment=XCURSOR_THEME=blank
+Environment=XCURSOR_SIZE=24
 
 # Wait until the backend answers, then start Chromium full-screen.
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 60); do curl -sf http://127.0.0.1:8000/api/health >/dev/null && exit 0; sleep 1; done; exit 1'
