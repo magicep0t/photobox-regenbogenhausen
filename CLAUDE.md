@@ -99,7 +99,7 @@ deploy/
                    10-photobox-wlan0-ap.network to /run/systemd/network/), ssh-password.sh on|off
                    (/etc/ssh/sshd_config.d/05-photobox-password.conf, sshd -t, reload)
   polkit/50-photobox.rules   udev/70-photobox-touch.rules (LIBINPUT_IGNORE_DEVICE on the mouse half)
-  kiosk/cursors/blank/   invisible Xcursor theme; photobox-kiosk sets XCURSOR_PATH/THEME (no pointer shown)
+  kiosk/cursors/default/ invisible Xcursor theme named "default" (cage ignores XCURSOR_THEME); kiosk unit sets XCURSOR_PATH
 config.example.toml  all keys with defaults/comments
 docs/PLAN.md       phases 0–7 (all done) and later ideas
 ```

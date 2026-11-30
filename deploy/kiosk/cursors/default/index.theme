@@ -1,4 +1,4 @@
 # Invisible cursor theme for the kiosk: the touchscreen needs no pointer.
 [Icon Theme]
-Name=blank
+Name=default
 Comment=Transparent cursors
