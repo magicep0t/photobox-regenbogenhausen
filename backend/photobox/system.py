@@ -112,8 +112,14 @@ def _networkd(name: str) -> dict:
 
 
 def network_mode(mode_file: Path) -> str:
-    mode = read(mode_file)
+    mode = (read(mode_file) or "").partition(":")[0]
     return mode if mode in MODES else "home"
+
+
+def home_wifi(mode_file: Path) -> str | None:
+    """ID of the chosen home Wi-Fi (the file says "home:ID"), None outside home mode."""
+    mode, _, wifi_id = (read(mode_file) or "").partition(":")
+    return wifi_id or None if mode == "home" else None
 
 
 def collect_network(mode_file: Path) -> dict:
@@ -144,7 +150,7 @@ def collect_network(mode_file: Path) -> dict:
             entry["dhcp_leases"] = len(parse_leases(link))
             entry["dhcp_pool"] = pool.get("PoolSize")
         networks.append(entry)
-    return {"mode": mode, "networks": networks}
+    return {"mode": mode, "home_wifi": home_wifi(mode_file), "networks": networks}
 
 
 def collect_ssh() -> dict:

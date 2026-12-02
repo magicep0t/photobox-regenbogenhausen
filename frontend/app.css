@@ -269,9 +269,10 @@ img { -webkit-user-drag: none; }
 
 /* ---------- Wi-Fi mode ---------- */
 
-#netmode { padding: 28px 32px; }
-[data-state="netmode"] #netmode { display: flex; flex-direction: column; gap: 24px; }
-#netmode h2 { margin: 0; font-size: 44px; }
+#netmode, #homewifi { padding: 28px 32px; }
+[data-state="netmode"] #netmode,
+[data-state="homewifi"] #homewifi { display: flex; flex-direction: column; gap: 24px; }
+#netmode h2, #homewifi h2 { margin: 0; font-size: 44px; }
 #netmode-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
 .nm-card {
   padding: 22px 26px;
@@ -286,6 +287,11 @@ img { -webkit-user-drag: none; }
 .nm-card h3 .st-badge { font-size: 22px; }
 .nm-card p { margin: 0 0 10px; }
 .nm-hint { margin: 0; font-size: 26px; color: var(--muted); }
+
+#homewifi > p { margin: 0; font-size: 27px; line-height: 1.4; }
+#homewifi > .nm-hint { font-size: 26px; }
+#homewifi-list { display: grid; gap: 18px; }
+#homewifi-list h3 { margin: 0; }
 
 /* ---------- history charts ---------- */
 

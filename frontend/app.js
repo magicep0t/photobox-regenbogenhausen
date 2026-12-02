@@ -7,6 +7,7 @@
 //         settings → help → settings
 //         settings → history → settings     (tap the System box: charts over time)
 //         settings → netmode → settings      (Wi-Fi mode: home / standalone / photobox)
+//         netmode → homewifi → settings      (which home Wi-Fi, if there are several)
 //         settings → confirm → settings      (SSH, restart)
 //         settings → power1 → power2 → powering (two confirmations)
 //         settings → confirm → rebooting
@@ -38,6 +39,7 @@ const statsEl = $("#stats");
 const helpEl = $("#help");
 const helpSections = $("#help-sections");
 const netmodeCards = $("#netmode-cards");
+const homewifiList = $("#homewifi-list");
 const historyCharts = $("#history-charts");
 
 let config = {
@@ -51,6 +53,7 @@ let config = {
   power_off: false,
   reboot: false,
   network_mode: false,
+  home_wifis: [], // [{id, ssid}] to choose from in home mode
   ssh_password: false,
   camera: true,
 };
@@ -133,15 +136,25 @@ const MENUS = {
   share: () => [{ key: "back", icon: "back", primary: true, action: closeShare }],
   wifi: () => [{ key: "back", icon: "back", primary: true, action: goLive }],
   settings: settingsMenu,
-  // the current mode can't be chosen again
+  // the current mode can't be chosen again (but another Wi-Fi in home mode)
   netmode: () => [
     { key: "cancel", icon: "back", primary: true, action: openSettings },
     ...NET_MODES.map((mode) => ({
       key: `mode_${mode}`,
       icon: NET_MODE_ICONS[mode],
       grow: true,
-      disabled: status?.mode === mode,
-      action: () => switchNetworkMode(mode),
+      disabled: status?.mode === mode && !choosesHomeWifi(mode),
+      action: () => (choosesHomeWifi(mode) ? openHomewifi() : switchNetworkMode(mode)),
+    })),
+  ],
+  homewifi: () => [
+    { key: "back", icon: "back", primary: true, action: openNetmode },
+    ...config.home_wifis.map(({ id, ssid }) => ({
+      text: ssid,
+      icon: "wifi",
+      grow: true,
+      disabled: status?.home_wifi === id,
+      action: () => switchNetworkMode(`home:${id}`),
     })),
   ],
   history: () => [
@@ -190,7 +203,7 @@ function renderMenu() {
         (item.grow ? " grow" : "");
       btn.disabled = !!item.disabled;
       btn.innerHTML = `<svg aria-hidden="true"><use href="#icon-${item.icon}"></use></svg><span></span>`;
-      btn.querySelector("span").textContent = t(item.key);
+      btn.querySelector("span").textContent = item.text ?? t(item.key);
       if (item.action) btn.addEventListener("click", item.action);
       return btn;
     }),
@@ -200,7 +213,7 @@ function renderMenu() {
 // states that show the question/goodbye box
 const BOX_STATES = ["power1", "power2", "powering", "confirm", "rebooting"];
 // states during which the status keeps updating
-const STATUS_STATES = ["settings", "netmode", "confirm", "power1", "power2"];
+const STATUS_STATES = ["settings", "netmode", "homewifi", "confirm", "power1", "power2"];
 // states that are for reading or watching, so the idle timeout is longer
 const SLOW_STATES = [...STATUS_STATES, "help", "history"];
 
@@ -223,6 +236,7 @@ function applyTexts() {
   if (status) renderStatus();
   if (state === "help") renderHelp();
   if (state === "netmode") renderNetmode();
+  if (state === "homewifi") renderHomewifi();
   if (state === "history") renderHistory();
   renderMenu();
 }
@@ -561,7 +575,8 @@ async function refreshStatus() {
   if (!STATUS_STATES.includes(state)) return;
   renderStatus();
   if (state === "netmode") renderNetmode();
-  if (state === "settings" || state === "netmode") renderMenu(); // buttons depend on the status
+  if (state === "homewifi") renderHomewifi();
+  if (["settings", "netmode", "homewifi"].includes(state)) renderMenu(); // buttons depend on the status
 }
 
 const fmt = (key, values) => t(key).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
@@ -608,7 +623,10 @@ function renderStatus() {
   const wifi = net("wifi");
   if (wifi) {
     const label = t(ROLE_LABELS[wifi.role] ?? "st_wifi");
-    const what = wifi.ap ? wifi.ssid ?? (wifi.role === "admin" ? s.admin_wifi?.ssid : null) : wifi.ssid ? wifi.ssid : t("st_not_connected");
+    const chosen = config.home_wifis.find((w) => w.id === s.home_wifi)?.ssid; // say what it is looking for
+    const what = wifi.ap
+      ? wifi.ssid ?? (wifi.role === "admin" ? s.admin_wifi?.ssid : null)
+      : wifi.ssid || [chosen, t("st_not_connected")].filter(Boolean).join(" · ");
     netCard.append(row(label, [what, ips(wifi)].filter(Boolean).join(" · "), wifi.ssid || wifi.ap ? null : "st-warn"));
     netCard.append(row("", dhcpText(wifi), "st-sub"));
   }
@@ -969,6 +987,27 @@ function renderNetmode() {
       if (active) h.append(el("span", "st-badge", t("mode_active")));
       c.append(h, el("p", null, fmt(`netmode_${mode}_text`, values)));
       if (mode !== "photobox" && config.hotspot_enabled) c.append(el("p", "st-sub", t("netmode_no_phone")));
+      return c;
+    }),
+  );
+}
+
+// With several home Wi-Fis, "Home" first asks which one to join.
+const choosesHomeWifi = (mode) => mode === "home" && config.home_wifis.length > 0;
+
+function openHomewifi() {
+  renderHomewifi();
+  setState("homewifi");
+}
+
+function renderHomewifi() {
+  homewifiList.replaceChildren(
+    ...config.home_wifis.map(({ id, ssid }) => {
+      const active = status?.home_wifi === id;
+      const c = el("section", "nm-card" + (active ? " active" : ""));
+      const h = el("h3", null, ssid);
+      if (active) h.append(el("span", "st-badge", t("mode_active")));
+      c.append(h);
       return c;
     }),
   );

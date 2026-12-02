@@ -7,6 +7,7 @@ means "use defaults". See config.example.toml in the repository root.
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -74,8 +75,8 @@ class AdminWifiConfig:
 class SystemConfig:
     # Commands behind the buttons on the settings screen; empty = no button
     # (e.g. on a dev laptop). deploy/setup-pi.sh sets them to systemd units that
-    # a polkit rule allows the backend to start. {mode} is "home" or
-    # "standalone", {state} is "on" or "off".
+    # a polkit rule allows the backend to start. {mode} is "home", "home:ID",
+    # "standalone" or "photobox", {state} is "on" or "off".
     power_off_command: tuple[str, ...] = ()
     reboot_command: tuple[str, ...] = ()
     network_mode_command: tuple[str, ...] = ()
@@ -94,6 +95,9 @@ class Config:
     hotspot: HotspotConfig = field(default_factory=HotspotConfig)
     admin_wifi: AdminWifiConfig = field(default_factory=AdminWifiConfig)
     system: SystemConfig = field(default_factory=SystemConfig)
+    # Wi-Fis to choose from in home mode, ID -> SSID; the passwords are in
+    # /etc/wpa_supplicant (see deploy/admin/home-wifi.py). Empty = no choice.
+    home_wifi: dict[str, str] = field(default_factory=dict)
 
 
 def _build(cls, data: dict):
@@ -132,6 +136,9 @@ def load_config(path: Path | None = None) -> Config:
     cfg = _build(Config, data)
     cfg = Config(**{**cfg.__dict__, "camera": camera, "ui": ui, "hotspot": hotspot, "admin_wifi": admin_wifi, "system": system})
 
+    for wifi_id, ssid in cfg.home_wifi.items():
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", wifi_id) or not isinstance(ssid, str) or not ssid:
+            raise ValueError('home_wifi entries must look like: some-id = "SSID" (ID: a-z, 0-9, "-")')
     if cfg.camera.rotation not in (0, 180):
         raise ValueError("camera.rotation must be 0 or 180")
     if cfg.ui.default_language not in ("en", "de"):

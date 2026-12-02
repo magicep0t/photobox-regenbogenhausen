@@ -1,3 +1,5 @@
+import importlib.util
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -5,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from photobox import system
 from photobox.app import create_app
-from photobox.config import CameraConfig, Config, HotspotConfig, SystemConfig
+from photobox.config import CameraConfig, Config, HotspotConfig, SystemConfig, load_config
 
 DUMMY_WIFI_KEY = "not-a-real-key"  # hotspot tests only
 
@@ -225,3 +227,69 @@ def test_history_endpoint(make_client):
         assert c.get("/api/history?minutes=0").status_code == 422
         assert c.get("/api/history?minutes=10080").status_code == 200
         assert "cpu_percent" in c.get("/api/status").json()["system"]
+
+
+# ---------------------------------------------------------------- several home Wi-Fis
+
+
+def test_home_wifi_choice(tmp_path):
+    mode_file, marker = tmp_path / "network-mode", tmp_path / "ran"
+    cfg = Config(
+        photos_dir=tmp_path / "photos",
+        frontend_dir=tmp_path / "no-frontend",
+        camera=CameraConfig(driver="mock", preview_size=(320, 240), still_size=(640, 480)),
+        system=SystemConfig(
+            network_mode_file=mode_file,
+            network_mode_command=("sh", "-c", f"echo {{mode}} > {marker}"),
+        ),
+        home_wifi={"upstairs": "Up Stairs", "garden": "Garden"},
+    )
+    with TestClient(create_app(cfg)) as c:
+        assert c.get("/api/config").json()["home_wifis"] == [
+            {"id": "upstairs", "ssid": "Up Stairs"},
+            {"id": "garden", "ssid": "Garden"},
+        ]
+        assert c.post("/api/network-mode", json={"mode": "home:cellar"}).status_code == 422
+        assert c.post("/api/network-mode", json={"mode": "home:garden"}).status_code == 202
+        assert marker.read_text().strip() == "home:garden"
+        for text, mode, wifi in (("home:garden", "home", "garden"), ("home", "home", None), ("photobox", "photobox", None)):
+            mode_file.write_text(text + "\n")
+            body = c.get("/api/status").json()
+            assert (body["mode"], body["home_wifi"]) == (mode, wifi)
+
+
+def test_home_wifi_config(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text('[home_wifi]\nup-1 = "Up Stairs"\n')
+    assert load_config(path).home_wifi == {"up-1": "Up Stairs"}
+    path.write_text('[home_wifi]\n"a b" = "x"\n')
+    with pytest.raises(ValueError):
+        load_config(path)
+
+
+@pytest.fixture
+def home_wifi_script():
+    path = Path(__file__).resolve().parents[2] / "deploy/admin/home-wifi.py"
+    spec = importlib.util.spec_from_file_location("home_wifi_script", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_home_wifi_script_edits_config(home_wifi_script):
+    edit = home_wifi_script.set_entry
+    text = edit('[camera]\nrotation = 180\n', "up", 'Up "S"')
+    text = edit(text + '\n[ui]\ncountdown_seconds = 5\n', "garden", "Garden")
+    text = edit(text, "up", "Upstairs")
+    data = tomllib.loads(text)
+    assert data["home_wifi"] == {"up": "Upstairs", "garden": "Garden"}
+    assert data["camera"] == {"rotation": 180} and data["ui"] == {"countdown_seconds": 5}
+    assert tomllib.loads(edit(text, "up", None))["home_wifi"] == {"garden": "Garden"}
+
+
+def test_home_wifi_script_wpa_conf(home_wifi_script):
+    # test vector from IEEE 802.11 (Annex J.4)
+    conf = home_wifi_script.wpa_conf("IEEE", "password", wpa3=False)
+    assert "psk=f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e" in conf
+    assert "ssid=49454545\n" in conf
+    assert "key_mgmt=SAE" in home_wifi_script.wpa_conf("IEEE", "password", wpa3=True)

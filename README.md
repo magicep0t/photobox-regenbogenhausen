@@ -41,7 +41,7 @@ straight into the booth.
   work for 5 minutes.
 - **Gallery:** browse and swipe through all photos.
 - **Settings (gear):** status of network, connected devices, SSH and
-  temperature; switch between *home Wi-Fi* and *standalone* (own Wi-Fi, with a
+  temperature; switch between *home Wi-Fi* (one or several to choose from) and *standalone* (own Wi-Fi, with a
   QR code for your laptop); restart; turn off. Always turn the booth off here
   before unplugging it.
 - **Language:** English or German, one tap.

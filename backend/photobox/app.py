@@ -160,6 +160,7 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             "power_off": bool(cfg.system.power_off_command),
             "reboot": bool(cfg.system.reboot_command),
             "network_mode": bool(cfg.system.network_mode_command),
+            "home_wifis": [{"id": i, "ssid": ssid} for i, ssid in cfg.home_wifi.items()],
             "ssh_password": bool(cfg.system.ssh_password_command),
             "camera": not isinstance(cam, UnavailableCamera),
         }
@@ -354,8 +355,9 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
     @app.post("/api/network-mode", status_code=202)
     async def set_network_mode(mode: str = Body(..., embed=True)):
         command = command_or_404(cfg.system.network_mode_command, "Network mode switching")
-        if mode not in system.MODES:
-            raise HTTPException(422, f"mode must be one of {system.MODES}")
+        modes = [*system.MODES, *(f"home:{wifi_id}" for wifi_id in cfg.home_wifi)]
+        if mode not in modes:
+            raise HTTPException(422, f"mode must be one of {modes}")
         await execute(system.fill(command, mode=mode))
         return {"mode": mode}
 

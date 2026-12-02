@@ -46,6 +46,13 @@ country = "DE"
 channel = 6                 # 2.4 GHz, 1–13
 address = "192.168.73.1"    # must match deploy/admin/10-photobox-wlan0-ap.network
 
+[home_wifi]
+# Wi-Fis to choose from in home mode (settings screen → Switch Wi-Fi mode →
+# Home), as ID = "SSID". Don't edit by hand, the passwords are stored elsewhere:
+#   sudo python3 /opt/photobox/deploy/admin/home-wifi.py add ID SSID
+# Empty = no choice, home mode uses /etc/wpa_supplicant/wpa_supplicant-wlan0.conf.
+# upstairs = "My Wi-Fi"
+
 [system]
 # Commands behind the buttons on the settings screen; empty = no button.
 # deploy/setup-pi.sh sets these, allowed by deploy/polkit/50-photobox.rules:
@@ -57,4 +64,4 @@ power_off_command = []
 reboot_command = []
 network_mode_command = []
 ssh_password_command = []
-network_mode_file = "/etc/photobox/network-mode"   # "home" or "standalone", written by netmode.sh
+network_mode_file = "/etc/photobox/network-mode"   # "home", "home:ID", "standalone" or "photobox", written by netmode.sh

@@ -33,6 +33,7 @@
 | 7 ✅ | Settings screen (gear button): status over the preview (network, devices, SSH, temperature, …); switch home Wi-Fi ↔ standalone (own admin Wi-Fi + DHCP, `192.168.73.0/24`); SSH password login on/off; restart; power off. Booth starts without network and without camera; Camera Module 3 with autofocus | box runs at a party away from home |
 | 8 ✅ | No USB Wi-Fi stick: the built-in Wi-Fi has three modes, switched on the settings screen: home (maintenance via home Wi-Fi), standalone (maintenance via own admin Wi-Fi) and photobox (guest hotspot for phones; maintenance only by cable). Help screen, usage statistics (photos in 24 h / in total) | one Wi-Fi chip does everything |
 | 9 ✅ | System history: tap the System card for charts of CPU load (now in %), temperature and memory over 15 min – 7 days (stored on disk, older than a week dropped); connected-devices list removed | see the Pi's health over a party |
+| 10 ✅ | Several home Wi-Fis: *Home* on the Wi-Fi mode screen opens a list to choose from; networks are added on the Pi with `deploy/admin/home-wifi.py` (passwords readable by root only) | switch between two home Wi-Fis on the touchscreen |
 
 ## Later
 
