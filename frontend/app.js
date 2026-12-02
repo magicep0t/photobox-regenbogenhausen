@@ -1,7 +1,8 @@
 // Photobox touch UI.
 // States: live → countdown → (capture) → result → live
 //         live → gallery → viewer → gallery → live
-//         result / viewer → share (QR codes for phones) → back
+//         gallery → select (several photos) → share
+//         result / viewer / select → share (QR codes for phones) → back
 //         live → wifi (hotspot QR code) → live
 //         live → settings (status over the preview) → live
 //         settings → help → settings
@@ -53,6 +54,7 @@ let config = {
   hotspot: false, // the guest Wi-Fi is on (photobox mode); "To phone" offers to turn it on
   hotspot_enabled: false,
   link_seconds: 300,
+  max_shared: 20, // photos in one link
   power_off: false,
   reboot: false,
   network_mode: false,
@@ -67,6 +69,7 @@ let state = "live";
 let idleTimer = null;
 let toastTimer = null;
 let galleryPhotos = [];
+let selected = new Set(); // names of the photos selected in the gallery
 let viewerIndex = 0;
 let sliding = false;
 let lastPhoto = null; // the photo shown on the result screen
@@ -138,15 +141,34 @@ const MENUS = {
   filters: () => liveMenu(false),
   countdown: () => liveMenu(true),
   result: () => [
-    { key: "again", icon: "again", primary: true, action: startCountdown },
-    { key: "to_phone", icon: "phone", action: () => sharePhoto(lastPhoto, "result"), when: config.hotspot_enabled },
-    { key: "done", icon: "done", action: goLive },
+    { key: "to_phone", icon: "phone", grow: true, action: () => sharePhotos([lastPhoto], "result"), when: config.hotspot_enabled },
+    { key: "done", icon: "done", primary: true, action: goLive },
   ],
-  gallery: () => [{ key: "back", icon: "back", primary: true, action: goLive }],
+  gallery: () => [
+    { key: "back", icon: "back", primary: true, action: goLive },
+    {
+      key: "select",
+      icon: "select",
+      action: startSelecting,
+      disabled: galleryPhotos.length === 0,
+      when: config.hotspot_enabled,
+    },
+  ],
+  select: () => [
+    { key: "cancel", icon: "back", grow: true, action: backToGallery },
+    {
+      key: "to_phone",
+      icon: "phone",
+      sub: fmt(selected.size === 1 ? "selected_one" : "selected_many", { n: selected.size }),
+      primary: true,
+      action: () => sharePhotos(galleryPhotos.filter((p) => selected.has(p.name)), "select"),
+      disabled: selected.size === 0,
+    },
+  ],
   viewer: () => [
     { key: "previous", icon: "prev", grow: true, action: () => step(-1), disabled: viewerIndex <= 0 },
     { key: "next", icon: "next", grow: true, action: () => step(1), disabled: viewerIndex >= galleryPhotos.length - 1 },
-    { key: "to_phone", icon: "phone", action: () => sharePhoto(galleryPhotos[viewerIndex], "viewer"), when: config.hotspot_enabled },
+    { key: "to_phone", icon: "phone", action: () => sharePhotos([galleryPhotos[viewerIndex]], "viewer"), when: config.hotspot_enabled },
     { key: "gallery", icon: "gallery", small: true, action: backToGallery },
   ],
   share: () => [{ key: "back", icon: "back", primary: true, action: closeShare }],
@@ -286,6 +308,8 @@ document.addEventListener(
       e.preventDefault();
       return;
     }
+    // selecting photos may be quick; doubled taps are dropped in toggleSelected()
+    if (state === "select" && e.target.closest(".thumb")) return;
     blockClicks(CLICK_GUARD_MS);
   },
   true, // capture phase: before any button sees the click
@@ -318,7 +342,8 @@ preview.addEventListener("error", () => {
 // tap on the live preview also starts a photo
 $("#stage").addEventListener("click", (e) => {
   if (e.target !== preview) return;
-  if (state === "live") startCountdown();
+  if (state === "live") return startCountdown();
+  if (state === "countdown") cancelCountdown();
   if (state === "filters") closeFilters(); // no photo by accident while choosing
 });
 
@@ -524,8 +549,12 @@ function drawCostumes(time) {
 
 // ---------- photo flow ----------
 
+let countdownRun = 0; // goes up with every start and cancel, so an old countdown notices
+let capturing = false; // too late to cancel
+
 async function startCountdown() {
-  if (state === "countdown") return;
+  if (state === "countdown" || capturing) return;
+  const run = ++countdownRun;
   setState("live"); // make sure the preview is visible
   setState("countdown");
 
@@ -536,16 +565,15 @@ async function startCountdown() {
     void countdownEl.offsetWidth; // restart animation
     countdownEl.classList.add("tick");
     await sleep(1000);
+    if (run !== countdownRun) return; // cancelled
   }
 
+  capturing = true;
   countdownEl.textContent = t("smile");
   countdownEl.classList.add("small");
   flash.classList.remove("on");
   void flash.offsetWidth;
   flash.classList.add("on");
-  const dressing = setTimeout(() => {
-    if (config.filter) countdownEl.textContent = t("filter_working"); // painting takes a few seconds
-  }, 1500);
 
   try {
     const res = await fetch("/api/capture", { method: "POST" });
@@ -563,8 +591,15 @@ async function startCountdown() {
     showToast(t("error_capture"));
     setState("live");
   } finally {
-    clearTimeout(dressing);
+    capturing = false;
   }
+}
+
+// another tap on the picture during the countdown
+function cancelCountdown() {
+  if (capturing) return;
+  countdownRun++;
+  setState("live");
 }
 
 function showResult(photo) {
@@ -585,6 +620,7 @@ function goLive() {
 // ---------- gallery ----------
 
 async function openGallery() {
+  selected.clear();
   setState("gallery");
   galleryEl.scrollTop = 0;
   try {
@@ -597,8 +633,12 @@ async function openGallery() {
         img.src = p.thumb_url;
         img.loading = "lazy";
         img.alt = "";
-        img.addEventListener("click", () => openViewer(i));
-        return img;
+        const thumb = el("div", "thumb");
+        thumb.dataset.name = p.name;
+        thumb.append(img);
+        thumb.insertAdjacentHTML("beforeend", '<svg class="check" aria-hidden="true"><use href="#icon-done"></use></svg>');
+        thumb.addEventListener("click", () => (state === "select" ? toggleSelected(thumb) : openViewer(i)));
+        return thumb;
       }),
     );
   } catch (err) {
@@ -606,6 +646,29 @@ async function openGallery() {
     galleryPhotos = [];
     galleryEl.classList.add("empty");
   }
+  if (state === "gallery") renderMenu(); // "Select" needs photos
+}
+
+// select several photos to send them to a phone together
+function startSelecting() {
+  selected.clear();
+  for (const thumb of galleryGrid.children) thumb.classList.remove("selected");
+  setState("select");
+}
+
+let lastToggle = { thumb: null, at: 0 };
+
+function toggleSelected(thumb) {
+  const now = performance.now();
+  if (lastToggle.thumb === thumb && now - lastToggle.at < CLICK_GUARD_MS) return; // doubled tap
+  lastToggle = { thumb, at: now };
+  const { name } = thumb.dataset;
+  if (!selected.delete(name)) {
+    if (selected.size >= config.max_shared) return showToast(fmt("selected_max", { n: config.max_shared }), "info");
+    selected.add(name);
+  }
+  thumb.classList.toggle("selected", selected.has(name));
+  renderMenu();
 }
 
 // back from the viewer keeps the gallery's scroll position (no reload)
@@ -706,7 +769,7 @@ document.addEventListener("keydown", (e) => {
 const HOTSPOT_WAIT_MS = 30000;
 let wifiLoaded = false;
 
-const sharePhoto = (photo, returnTo) => withHotspot(returnTo, () => openShare(photo, returnTo));
+const sharePhotos = (photos, returnTo) => withHotspot(returnTo, () => openShare(photos, returnTo));
 
 // "To phone" needs the guest Wi-Fi, which only runs in photobox mode. In the
 // other modes ask first, switch, wait until it is up, then go on.
@@ -771,13 +834,17 @@ async function openWifi() {
   setState("wifi");
 }
 
-async function openShare(photo, returnTo) {
-  if (!photo || sharing || state === "share") return;
+async function openShare(photos, returnTo) {
+  if (!photos[0] || sharing || state === "share") return;
   sharing = true;
   let body;
   try {
     await loadWifi();
-    const res = await fetch(`/api/share/${encodeURIComponent(photo.name)}`, { method: "POST" });
+    const res = await fetch("/api/share", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ names: photos.map((p) => p.name) }),
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     body = await res.json();
   } catch (err) {
@@ -789,6 +856,9 @@ async function openShare(photo, returnTo) {
   }
   if (state !== returnTo) return; // the guest moved on while the code was loading
   photoQr.innerHTML = body.qr_svg;
+  const title = $("#share-step-photo");
+  title.dataset.i18n = photos.length > 1 ? "share_step_photos" : "share_step_photo";
+  title.textContent = t(title.dataset.i18n);
   shareEl.dataset.mode = "photo";
   shareReturn = returnTo;
   setState("share");

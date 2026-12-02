@@ -41,7 +41,7 @@ straight into the booth.
   work for 5 minutes.
 - **Filter:** dress everybody up as Santas, Krampus & co.; swipe through the
   strip, the one in the middle is on. Own costumes: see
-  [frontend/filters/README.md](frontend/filters/README.md).
+  [frontend/filters/README-Filter.md](frontend/filters/README-Filter.md).
 - **Gallery:** browse and swipe through all photos.
 - **Settings (gear):** status of network, connected devices, SSH and
   temperature; switch between *home Wi-Fi* (one or several to choose from) and *standalone* (own Wi-Fi, with a

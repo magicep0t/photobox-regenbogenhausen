@@ -1,6 +1,7 @@
 """Phone sharing over the hotspot, and the power-off button."""
 
 import dataclasses
+import re
 import time
 from pathlib import Path
 
@@ -140,6 +141,35 @@ def test_phone_download_flow(tmp_path):
         dl = phone.get(f"{path}/photo.jpg?download=1")
         assert dl.headers["content-disposition"].startswith("attachment")
         assert f"photobox-{name}" in dl.headers["content-disposition"]
+
+
+def test_share_several_photos(tmp_path):
+    local, phone = local_and_phone(tmp_path)
+    with local, phone:
+        names = [local.post("/api/capture").json()["name"] for _ in range(3)]
+        share = local.post("/api/share", json={"names": [names[2], names[0], names[2]]}).json()
+        assert share["expires_in"] == 300 and share["qr_svg"].startswith("<svg")
+        path = share["url"].removeprefix("http://testserver")
+        page = phone.get(path, headers={"Accept-Language": "de"})
+        assert page.status_code == 200 and "Alle speichern (2)" in page.text
+        links = re.findall(r'download="photobox-([^"]+)" href="([^"]+)"', page.text)
+        assert [name for name, _ in links] == [names[2], names[0]]  # as selected, each once
+        for _, href in links:
+            assert phone.get(href).content[:2] == b"\xff\xd8"
+        assert phone.get(f"{path}/photo.jpg").status_code == 410  # the album itself is no photo
+        portal = phone.get("/").text  # the sign-in window shows them too
+        assert all(href.split("?")[0] in portal for _, href in links)
+        local.app.state.share_links._clock = lambda: time.monotonic() + 301
+        assert phone.get(path).status_code == 410
+
+
+def test_share_several_checks_the_names(local):
+    name = local.post("/api/capture").json()["name"]
+    share = lambda names: local.post("/api/share", json={"names": names}).status_code  # noqa: E731
+    assert share([name]) == 200
+    assert share([]) == 422
+    assert share([name, "../config.toml"]) == 404
+    assert share([f"20260101-120000-{i:06x}.jpg" for i in range(21)]) == 422
 
 
 def test_phone_link_expires(tmp_path):

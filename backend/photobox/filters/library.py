@@ -2,7 +2,7 @@
 
 They live in ``frontend/filters/<id>/`` so the touch UI can load the same
 pictures that the backend paints into the photo. How to draw or replace them
-is described in frontend/filters/README.md.
+is described in frontend/filters/README-Filter.md.
 """
 
 from __future__ import annotations

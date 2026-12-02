@@ -1,8 +1,9 @@
 """Sharing photos with guests' phones over the photobox hotspot.
 
 The touchscreen shows two QR codes: one to join the hotspot Wi-Fi, one with a
-short-lived link to a single photo. Links are random, belong to exactly one
-photo and expire after a few minutes, so nothing piles up during a party.
+short-lived link to a single photo, or to an album of photos selected in the
+gallery. Links are random and expire after a few minutes, so nothing piles up
+during a party.
 
 Phones notice that the hotspot has no internet. Android then sends normal
 browser traffic over mobile data, so a plain link to the Pi would not load.
@@ -33,6 +34,7 @@ class ShareLinks:
         self.ttl = ttl_seconds
         self._clock = clock
         self._links: dict[str, tuple[str, float]] = {}
+        self._albums: dict[str, tuple[list[str], float]] = {}  # token → tokens of its photos
         self._lock = threading.Lock()
 
     def create(self, name: str) -> str:
@@ -48,6 +50,22 @@ class ShareLinks:
             self._purge()
             entry = self._links.get(token)
         return entry[0] if entry else None
+
+    def create_album(self, names: list[str]) -> str:
+        """One link to several photos; each photo also gets its own link."""
+        photos = [self.create(name) for name in reversed(names)][::-1]  # the first one counts as newest
+        token = secrets.token_urlsafe(12)
+        with self._lock:
+            # gone as soon as the first of its photos is
+            self._albums[token] = (photos, min(self._links[p][1] for p in photos))
+        return token
+
+    def resolve_album(self, token: str) -> list[tuple[str, str]] | None:
+        """(token, photo name) of all photos of a valid album link, else None."""
+        with self._lock:
+            self._purge()
+            entry = self._albums.get(token)
+            return [(p, self._links[p][0]) for p in entry[0]] if entry else None
 
     def active(self) -> list[tuple[str, str]]:
         """(token, photo name) of all unexpired links, newest first, one per photo."""
@@ -71,6 +89,8 @@ class ShareLinks:
         now = self._clock()
         for token in [t for t, (_, exp) in self._links.items() if exp <= now]:
             del self._links[token]
+        for token in [t for t, (_, exp) in self._albums.items() if exp <= now]:
+            del self._albums[token]
 
 
 class SignedIn:
@@ -135,7 +155,9 @@ TEXTS = {
         "titles": "Your photos",
         "several": "Photos shared in the last few minutes, newest first. Save yours.",
         "refresh": "Reload",
+        "album": "Save them one by one or all together.",
         "save": "Save photo",
+        "save_all": "Save all ({n})",
         "hint": "Or press and hold the photo and choose “Save image” / “Save to Photos”.",
         "done": "Done",
         "done_hint": "iPhone: tap “Done”, then scan code ② with the camera to save the photo.",
@@ -152,7 +174,9 @@ TEXTS = {
         "titles": "Eure Fotos",
         "several": "Fotos der letzten Minuten, das neueste zuerst. Speichere deins.",
         "refresh": "Neu laden",
+        "album": "Speichere sie einzeln oder alle zusammen.",
         "save": "Foto speichern",
+        "save_all": "Alle speichern ({n})",
         "hint": "Oder Foto lange drücken und „Bild speichern“ / „Zu Fotos hinzufügen“ wählen.",
         "done": "Fertig",
         "done_hint": "iPhone: „Fertig“ tippen, dann Code ② mit der Kamera scannen, um das Foto zu speichern.",
@@ -233,18 +257,43 @@ def portal_page(lang: str, photos: list[tuple[str, str]]) -> str:
         token, filename = photos[0]
         return photo_page(lang, token, filename, portal=True)
     t = TEXTS[lang]
-    items = "".join(
+    body = (
+        f"<h1>{html.escape(t['titles'])}</h1><p>{html.escape(t['several'])}</p>{_photo_list(t, photos)}"
+        f'<p class="hint">{html.escape(t["hint"])}</p>'
+        f'<a class="btn secondary" href="/">{html.escape(t["refresh"])}</a>' + _done_form(t)
+    )
+    return _page(lang, t["titles"], body)
+
+
+# One download after the other: browsers drop some if they all start at once.
+_SAVE_ALL = """<script>
+document.getElementById("all").addEventListener("click", async () => {
+  for (const a of document.querySelectorAll("a[download]")) {
+    a.click();
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+});
+</script>"""
+
+
+def album_page(lang: str, photos: list[tuple[str, str]]) -> str:
+    """Photos selected together in the gallery (token, download filename)."""
+    t = TEXTS[lang]
+    body = (
+        f"<h1>{html.escape(t['titles'])}</h1><p>{html.escape(t['album'])}</p>"
+        f'<button class="btn" id="all" type="button">{html.escape(t["save_all"].format(n=len(photos)))}</button>'
+        f'{_photo_list(t, photos)}<p class="hint">{html.escape(t["hint"])}</p>{_SAVE_ALL}'
+    )
+    return _page(lang, t["titles"], body)
+
+
+def _photo_list(t: dict, photos: list[tuple[str, str]]) -> str:
+    return "".join(
         f'<section class="photo"><img src="/d/{token}/photo.jpg" alt="" loading="lazy">'
         f'<a class="btn" download="{html.escape(filename)}" href="/d/{token}/photo.jpg?download=1">'
         f"{html.escape(t['save'])}</a></section>"
         for token, filename in photos
     )
-    body = (
-        f"<h1>{html.escape(t['titles'])}</h1><p>{html.escape(t['several'])}</p>{items}"
-        f'<p class="hint">{html.escape(t["hint"])}</p>'
-        f'<a class="btn secondary" href="/">{html.escape(t["refresh"])}</a>' + _done_form(t)
-    )
-    return _page(lang, t["titles"], body)
 
 
 def waiting_page(lang: str) -> str:

@@ -36,6 +36,7 @@ def test_ui_config_defaults(client):
         "hotspot": False,
         "hotspot_enabled": False,
         "link_seconds": 300,
+        "max_shared": 20,
         "power_off": False,
         "reboot": False,
         "network_mode": False,

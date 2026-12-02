@@ -70,13 +70,13 @@ Later: gphoto2 camera, printer (CUPS), GPIO buzzer, branding.
 
 Screen layout: stage (preview/layers) left, menu column 260 px right.
 UI states (`frontend/app.js`):
-`live → countdown → result → live`, `live ↔ filters` (strip at the bottom, the middle one is chosen), `live → gallery → viewer`,
-`result|viewer → share` (QR ① Wi-Fi, ② photo link), `live → wifi`,
+`live → countdown → result → live`, `live ↔ filters` (strip at the bottom, the middle one is chosen), `live → gallery → viewer`, `gallery → select → share` (several photos, one link),
+`result|viewer|select → share` (QR ① Wi-Fi, ② photo link), `live → wifi`,
 `live → settings → netmode (→ homewifi, if `[home_wifi]` has entries) | confirm | help | history | power1 → power2 → powering | rebooting`
 (history = tap the System card: SVG charts of CPU %, temperature, memory %; ranges 15 min–7 days, tap = value at that time).
 "To phone"/"Phone Wi-Fi" buttons whenever `[hotspot]` is enabled; outside photobox mode they ask,
 switch to it (`withHotspot()`), wait until the AP is up and then go on.
-Tap on the live preview takes a photo. Idle timeout 60 s back to live (share
+Tap on the live preview takes a photo, another tap during the countdown cancels it (`cancelCountdown()`). Idle timeout 60 s back to live (share
 closes, link stays valid; settings/confirm/help/history ×5). Help (settings → Help) renders
 `HELP` from `i18n.js` (sections with `when` = `/api/config` flag, `**bold**`, `{placeholders}`). A capture-phase click guard drops
 clicks within 400 ms after a click or state change (double taps).
@@ -109,14 +109,14 @@ backend/photobox/
                    their filter in .originals/ (same name, not in the gallery), count(),
                    count_since(), taken_total()/record_taken() (counter ../photo-stats.json, survives
                    deleting photos)
-  share.py         ShareLinks (random tokens, TTL, active()), SignedIn (portal "Done" per IP),
+  share.py         ShareLinks (random tokens, TTL, active(), albums), SignedIn (portal "Done" per IP),
                    QR SVGs (segno), connectivity-probe answers, phone HTML pages (EN/DE)
   system.py        status collectors (ip -j, networkctl --json, ss, /sys, vcgencmd,
                    timedatectl), parsers, execute() for [system] commands; MODES; wlan0 "role"
                    home|admin|guest
 backend/tests/     test_app.py, test_filters.py, test_share.py, test_system.py (pytest, mock camera)
 frontend/          index.html (SVG icon symbols, layers), app.js (states/menus), app.css, i18n.js (TEXTS + HELP)
-  filters/<id>/    one filter: filter.json, icon.png, costume parts; **README.md there = guide for drawing
+  filters/<id>/    one filter: filter.json, icon.png, costume parts; **README-Filter.md there = guide for drawing
                    or replacing costumes**. The UI draws them on <canvas id="costumes"> over the preview
 art/               draw.py draws the costumes (SVG → PNG with Chromium, overwrites frontend/filters/<id>),
                    svg/ sources, templates/ for other artists
@@ -158,7 +158,8 @@ Touch side (127.0.0.1:8000): `GET /api/health` (build, camera), `GET /api/config
 `GET /api/stream` (MJPEG), `GET /api/snapshot`, `POST /api/capture` (503 = no camera),
 `POST /api/filter {"id"|null}` (kept in ../filter.json), `GET /api/filter/live` (server-sent events: where each
 costume part goes, matrices for a picture of width 1), `GET /api/photos?limit`, `GET /photos/{name}`, `GET /thumbs/{name}`,
-`GET /api/hotspot`, `POST /api/share/{name}` (link + QR, `link_seconds`=300; both 409
+`GET /api/hotspot`, `POST /api/share/{name}` and `POST /api/share {"names"}` (≤ 20, one album link; used by the UI)
+(link + QR, `link_seconds`=300; all 409
 outside photobox mode, always on if no `network_mode_command`),
 `GET /api/status` (`mode`, `home_wifi` = chosen ID or null, + `usage` {photos_24h, photos_total, photos_stored}, `hotspot`, `system.cpu_percent`),
 `GET /api/history?minutes=1..10080` ({seconds, now, step, fields [t,cpu,temp,mem], points}), `POST /api/network-mode {"mode"}` (home, home:ID, standalone, photobox), `POST /api/ssh-password {"enabled"}`,
@@ -167,7 +168,7 @@ outside photobox mode, always on if no `network_mode_command`),
 
 Phone side (10.42.0.1:80): connectivity probes → 302 to portal until "Done"
 (`POST /signin`), then success answers; `/` lists all active shared photos
-(newest first) or a waiting page; `/d/{token}`, `/d/{token}/photo.jpg[?download=1]`;
+(newest first) or a waiting page; `/d/{token}` (one photo or an album with "Save all"), `/d/{token}/photo.jpg[?download=1]`;
 anything else 404. Static UI files are served with `Cache-Control: no-cache`.
 
 Filters on the Pi 4 (2 GB, kiosk running): faces ~0.1 s, bodies ~0.4 s, live view 5–7 updates/s, a photo
@@ -189,7 +190,7 @@ Cable end0 via netplan (DHCP). Kiosk screenshot:
 
 ```bash
 cd backend && python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python -m pytest -q                                   # 87 tests
+.venv/bin/python -m pytest -q                                   # 89 tests
 PHOTOBOX_CONFIG=../config.local.toml .venv/bin/python -m photobox   # mock camera, :8765, portal :8766
 ```
 

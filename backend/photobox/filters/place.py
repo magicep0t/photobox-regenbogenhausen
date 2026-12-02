@@ -1,6 +1,6 @@
 """Where does each picture of a filter go? Same answer for live view and photo.
 
-Every sprite is drawn on a template (see TEMPLATES and frontend/filters/README.md)
+Every sprite is drawn on a template (see TEMPLATES and frontend/filters/README-Filter.md)
 in which the eyes, shoulders or joints have fixed places. This module computes
 the affine matrix that moves those places onto the real person:
 

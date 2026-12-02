@@ -25,6 +25,7 @@ from .photos import PhotoStore
 from .share import (
     ShareLinks,
     SignedIn,
+    album_page,
     expired_page,
     photo_page,
     pick_language,
@@ -39,6 +40,7 @@ from .share import (
 log = logging.getLogger(__name__)
 
 BOUNDARY = "frame"
+MAX_SHARED = 20  # photos in one link
 NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 FILTER_FILE = "filter.json"  # the chosen filter, next to the photos directory
 DEFAULT_FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
@@ -181,6 +183,7 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             "hotspot": hotspot_active(),  # "To phone" buttons (the status updates it)
             "hotspot_enabled": hotspot.enabled,  # the feature exists (help texts)
             "link_seconds": hotspot.link_seconds,
+            "max_shared": MAX_SHARED,
             "power_off": bool(cfg.system.power_off_command),
             "reboot": bool(cfg.system.reboot_command),
             "network_mode": bool(cfg.system.network_mode_command),
@@ -361,7 +364,20 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
         require_hotspot()
         if store.get(name) is None:
             raise HTTPException(404, "Photo not found")
-        token = links.create(name)
+        return share_link(links.create(name))
+
+    @app.post("/api/share")
+    async def share_photos(names: list[str] = Body(..., embed=True)):
+        """One short-lived link to several photos (selected in the gallery)."""
+        require_hotspot()
+        names = list(dict.fromkeys(names))
+        if not 1 <= len(names) <= MAX_SHARED:
+            raise HTTPException(422, f"Share 1 to {MAX_SHARED} photos")
+        if any(store.get(name) is None for name in names):
+            raise HTTPException(404, "Photo not found")
+        return share_link(links.create(names[0]) if len(names) == 1 else links.create_album(names))
+
+    def share_link(token: str) -> dict:
         port = "" if hotspot.port == 80 else f":{hotspot.port}"
         url = f"http://{hotspot.address}{port}/d/{token}"
         return {"url": url, "expires_in": hotspot.link_seconds, "qr_svg": qr_svg(url)}
@@ -369,6 +385,9 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
     @app.get("/d/{token}")
     async def phone_page(token: str, request: Request):
         lang = pick_language(request.headers.get("accept-language"))
+        album = [(t, f"photobox-{name}") for t, name in links.resolve_album(token) or [] if store.get(name)]
+        if album:
+            return HTMLResponse(album_page(lang, album), headers=NO_STORE)
         name = links.resolve(token)
         if name is None or store.get(name) is None:
             return HTMLResponse(expired_page(lang), status_code=410, headers=NO_STORE)

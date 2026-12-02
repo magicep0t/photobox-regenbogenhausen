@@ -7,7 +7,7 @@
 Writes art/svg/<filter>/<name>.svg (the sources, editable e.g. in Inkscape)
 and frontend/filters/<filter>/<name>.png (what the photobox uses). The
 templates (where are eyes, shoulders, joints?) are explained in
-frontend/filters/README.md and written to art/templates/.
+frontend/filters/README-Filter.md and written to art/templates/.
 """
 
 from __future__ import annotations
