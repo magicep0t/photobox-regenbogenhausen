@@ -170,6 +170,19 @@ def test_paint_scales_to_the_photo():
     assert photo.getpixel((100, 100)) == (0, 0, 255)
 
 
+def test_costumes_leave_other_faces_free():
+    detector = FakeDetector()
+    back, front = person(400, 300, 100), person(520, 340, 130, body(520, 440, 0.6))
+    detector.people = [back, front]  # the hat and hair of the front one reach into the other face
+    filt = load_filters(FILTERS_DIR)["engel"]
+    photo = Image.new("RGB", (1000, 800), (0, 0, 255))
+    paint(photo, filt, detector)
+    for p in (back, front):
+        for x, y in (p.eye_l, p.eye_r, p.nose, p.mouth):
+            r, g, b = photo.getpixel((round(x), round(y)))
+            assert b > 200 and g < 60, (x, y)  # blue, at most with a little blush
+
+
 def test_photo_with_filter(tmp_path, monkeypatch):
     detector = FakeDetector()
     monkeypatch.setattr(app_module, "Detector", lambda: detector)

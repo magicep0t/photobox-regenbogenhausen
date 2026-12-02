@@ -71,7 +71,11 @@ open one, draw on a layer above it, hide the template, export as PNG.
 - PNG with a **transparent background**, same proportions as the template. The
   resolution is free; ours are 900 × 1050 (head), 1000 × 1300 (body),
   200 × 500 (limb) and 500 × 500 (hand). Much more only costs memory on the Pi.
-- **Keep the eyes free** (around (530, 600) and (670, 600)), and if possible the mouth.
+- **Keep the face free:** guests want to be recognized. Nothing opaque between
+  x 420–780 and y 430–840 except small things such as a slim moustache or a
+  tongue. Hats end above y 430, beards grow along the jaw and below the mouth.
+- The photobox keeps every face free by itself (an ellipse around (600, 640),
+  330 wide and 410 high): only the person's own `head` pictures appear there.
 - Nothing is cut out behind people: "behind" parts such as wings are covered
   only by the costume itself, so leave the head area (x 850–1150, y 100–450 on
   `body`) empty there.

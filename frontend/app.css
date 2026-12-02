@@ -68,7 +68,7 @@ img { -webkit-user-drag: none; }
   inset: auto 0 0 0;
   display: none;
   gap: 24px;
-  padding: 26px calc(50% - var(--item) / 2) 22px;
+  padding: 64px calc(50% - var(--item) / 2) 22px;
   overflow-x: auto;
   scrollbar-width: none;
   scroll-snap-type: x mandatory;
@@ -76,6 +76,31 @@ img { -webkit-user-drag: none; }
   background: linear-gradient(transparent, rgba(0, 0, 0, .75) 35%);
 }
 [data-state="filters"] #filter-strip { display: flex; }
+/* fixed target in the middle: what is inside is chosen */
+#filter-frame {
+  position: absolute;
+  bottom: 92px;
+  left: 50%;
+  display: none;
+  width: 248px;
+  height: 248px;
+  margin-left: -124px;
+  border: 7px solid var(--accent);
+  border-radius: 42px;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, .6), 0 0 34px rgba(255, 214, 10, .45);
+  pointer-events: none; /* swipes and taps go to the strip */
+}
+#filter-frame::before {
+  content: "";
+  position: absolute;
+  top: -32px;
+  left: 50%;
+  margin-left: -18px;
+  border: 18px solid transparent;
+  border-top-color: var(--accent);
+  border-bottom: 0;
+}
+[data-state="filters"] #filter-frame { display: block; }
 .filter-item {
   position: relative;
   flex: none;
@@ -90,7 +115,8 @@ img { -webkit-user-drag: none; }
   line-height: 1.2;
   scroll-snap-align: center;
   opacity: .75;
-  transform: scale(.84);
+  transform: scale(.8);
+  transform-origin: 50% 110px; /* middle of the picture */
   transition: transform .2s, opacity .2s;
 }
 .filter-item .pic {
@@ -98,19 +124,19 @@ img { -webkit-user-drag: none; }
   align-items: center;
   justify-content: center;
   height: var(--item);
-  margin-bottom: 10px;
-  border: 5px solid transparent;
+  margin-bottom: 22px;
   border-radius: 32px;
   background: var(--panel-2);
 }
 .filter-item img { width: 92%; height: 92%; object-fit: contain; }
 .filter-item .pic svg { width: 50%; height: 50%; fill: var(--muted); }
-.filter-item.active { opacity: 1; transform: none; }
-.filter-item.active .pic { border-color: var(--accent); }
+.filter-item.middle { opacity: 1; transform: none; }
+.filter-item .label { display: block; height: 62px; }
 .filter-item .check {
   position: absolute;
-  top: -10px;
-  right: -10px;
+  top: -14px;
+  right: -14px;
+  z-index: 1;
   display: none;
   width: 60px;
   height: 60px;

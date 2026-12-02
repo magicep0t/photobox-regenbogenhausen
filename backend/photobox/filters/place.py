@@ -21,6 +21,9 @@ Matrix = tuple[float, float, float, float, float, float]
 HEAD_EYES = (600, 600)  # middle between the eyes
 HEAD_FACE = 400  # height of the face, chin to forehead
 HEAD_MOUTH = 150  # mouth below the eyes
+# Everybody's face stays visible: only the own head costume may paint inside this
+# ellipse (center x, y, radius x, y on the head template), same numbers in app.js.
+FACE_WINDOW = (600, 640, 165, 205)
 BODY_SHOULDERS = (1000, 500)  # middle between the shoulder joints
 BODY_WIDTH = 480  # distance of the shoulder joints
 BODY_TORSO = 620  # shoulders to hips
@@ -50,6 +53,18 @@ def head_matrix(p: Person) -> Matrix:
     mouth = (p.mouth[1] - eyes[1]) * cos - (p.mouth[0] - eyes[0]) * sin
     sy = _clamp(mouth / HEAD_MOUTH, 0.85 * sx, 1.15 * sx)
     return _matrix(HEAD_EYES, eyes, (cos * sx, sin * sx), (-sin * sy, cos * sy))
+
+
+def face_outline(m: Matrix, points: int = 48) -> list[Point]:
+    """The face window of a person with this head matrix, as a polygon in the picture."""
+    a, b, c, d, e, f = m
+    cx, cy, rx, ry = FACE_WINDOW
+    result = []
+    for i in range(points):
+        t = 2 * math.pi * i / points
+        u, v = cx + rx * math.cos(t), cy + ry * math.sin(t)
+        result.append((a * u + c * v + e, b * u + d * v + f))
+    return result
 
 
 def body_scale(p: Person) -> float:

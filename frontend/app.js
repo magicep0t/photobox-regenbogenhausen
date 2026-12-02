@@ -59,7 +59,7 @@ let config = {
   home_wifis: [], // [{id, ssid}] to choose from in home mode
   ssh_password: false,
   camera: true,
-  filters: [], // [{id, name: {en, de}, sprites: [file], widths: [template width]}]
+  filters: [], // [{id, name: {en, de}, sprites: [file], widths: [template width], heads: [bool]}]
   filter: null, // id of the chosen one
 };
 let lang = "en";
@@ -343,14 +343,17 @@ function renderFilters() {
       } else {
         pic.innerHTML = '<svg aria-hidden="true"><use href="#icon-none"></use></svg>';
       }
-      item.append(pic, el("span", null, id ? filterName(id) : t("filter_none")));
+      item.append(pic, el("span", "label", id ? filterName(id) : t("filter_none")));
       item.insertAdjacentHTML("beforeend", '<svg class="check" aria-hidden="true"><use href="#icon-done"></use></svg>');
       item.addEventListener("click", () => (item === middleFilter() ? closeFilters() : centerFilter(item, "smooth")));
       return item;
     }),
   );
   markFilter();
-  if (state === "filters") centerFilter(filterItem(config.filter), "instant");
+  if (state === "filters") {
+    centerFilter(filterItem(config.filter), "instant");
+    markMiddle();
+  }
 }
 
 const filterItem = (id) => filterStrip.querySelector(`[data-id="${id ?? ""}"]`);
@@ -369,9 +372,16 @@ function markFilter() {
   for (const item of filterStrip.children) item.classList.toggle("active", item.dataset.id === (config.filter ?? ""));
 }
 
+// the picture inside the frame grows while swiping
+function markMiddle() {
+  const middle = middleFilter();
+  for (const item of filterStrip.children) item.classList.toggle("middle", item === middle);
+}
+
 function openFilters() {
   setState("filters");
   centerFilter(filterItem(config.filter), "instant");
+  markMiddle();
 }
 
 function closeFilters() {
@@ -382,6 +392,7 @@ function closeFilters() {
 let filterTimer = null;
 filterStrip.addEventListener("scroll", () => {
   resetIdleTimer();
+  markMiddle();
   clearTimeout(filterTimer);
   filterTimer = setTimeout(() => {
     if (state === "filters") chooseFilter(middleFilter().dataset.id || null);
@@ -411,6 +422,7 @@ async function chooseFilter(id) {
 // The backend finds the people and says where each picture goes (a matrix, see
 // backend/photobox/filters/place.py); here they are drawn and moved smoothly.
 
+const FACE_WINDOW = [600, 640, 165, 205]; // stays free of other costumes, see FACE_WINDOW in place.py
 const COSTUME_STATES = ["live", "filters", "countdown"];
 const COSTUME_RES = 0.6; // canvas pixels per screen pixel, saves work on the Pi
 const COSTUME_FPS = 20;
@@ -418,6 +430,7 @@ const COSTUME_EASE_MS = 80; // how fast a costume follows its person
 let costumeEvents = null;
 let costumeAspect = 4 / 3;
 let costumeItems = new Map(); // "person:sprite" → {sprite, now: matrix, goal: matrix}
+let costumeFaces = new Map(); // person → {now, goal}: matrix of the head
 let costumeImages = []; // of the chosen filter
 let costumeFilter = null; // whose pictures are loaded
 let costumeDrawn = 0;
@@ -428,6 +441,7 @@ function updateCostumes() {
   if (costumeFilter !== config.filter) {
     costumeFilter = config.filter;
     costumeItems.clear();
+    costumeFaces.clear();
     costumeImages = (config.filters.find((f) => f.id === config.filter)?.sprites ?? []).map((file) => {
       const img = new Image();
       img.src = `filters/${config.filter}/${file}`;
@@ -455,9 +469,10 @@ function placeCostumes(message) {
   const items = new Map();
   for (const [person, sprite, goal] of message.items) {
     const key = `${person}:${sprite}`;
-    items.set(key, { sprite, goal, now: costumeItems.get(key)?.now ?? goal });
+    items.set(key, { person, sprite, goal, now: costumeItems.get(key)?.now ?? goal });
   }
   costumeItems = items; // keeps the painting order of the message
+  costumeFaces = new Map(message.faces.map(([person, goal]) => [person, { goal, now: costumeFaces.get(person)?.now ?? goal }]));
 }
 
 function drawCostumes(time) {
@@ -473,16 +488,37 @@ function drawCostumes(time) {
   const scale = Math.max(width, height * costumeAspect);
   const left = (width - scale) / 2;
   const top = (height - scale / costumeAspect) / 2;
-  const widths = config.filters.find((f) => f.id === config.filter)?.widths ?? [];
+  const { widths = [], heads = [] } = config.filters.find((f) => f.id === config.filter) ?? {};
   const ease = 1 - Math.exp(-elapsed / COSTUME_EASE_MS);
+  const move = (item) => (item.now = item.now.map((v, i) => v + (item.goal[i] - v) * ease));
+  const windows = new Map();
+  for (const [person, face] of costumeFaces) {
+    const [a, b, c, d, e, f] = move(face);
+    const path = new Path2D();
+    const ellipse = new Path2D();
+    ellipse.ellipse(...FACE_WINDOW, 0, 0, 2 * Math.PI);
+    path.addPath(ellipse, new DOMMatrix([a * scale, b * scale, c * scale, d * scale, e * scale + left, f * scale + top]));
+    windows.set(person, path);
+  }
+  // everything except the faces; the own head costume may cover the own face
+  const around = (except) => {
+    const path = new Path2D();
+    path.rect(0, 0, width, height);
+    for (const [person, face] of windows) if (person !== except) path.addPath(face);
+    return path;
+  };
+  const everywhere = around(null);
   for (const item of costumeItems.values()) {
-    item.now = item.now.map((v, i) => v + (item.goal[i] - v) * ease);
+    move(item);
     const img = costumeImages[item.sprite];
     if (!img?.complete || !img.naturalWidth) continue;
     const [a, b, c, d, e, f] = item.now;
     const unit = (scale * widths[item.sprite]) / img.naturalWidth;
+    ctx.save();
+    ctx.clip(heads[item.sprite] ? around(item.person) : everywhere, "evenodd");
     ctx.setTransform(a * unit, b * unit, c * unit, d * unit, e * scale + left, f * scale + top);
     ctx.drawImage(img, 0, 0);
+    ctx.restore();
   }
 }
 

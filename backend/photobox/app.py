@@ -188,7 +188,13 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             "ssh_password": bool(cfg.system.ssh_password_command),
             "camera": not isinstance(cam, UnavailableCamera),
             "filters": [
-                {"id": f.id, "name": f.name, "sprites": [s.file for s in f.sprites], "widths": [TEMPLATES[s.anchor][0] for s in f.sprites]}
+                {
+                    "id": f.id,
+                    "name": f.name,
+                    "sprites": [s.file for s in f.sprites],
+                    "widths": [TEMPLATES[s.anchor][0] for s in f.sprites],
+                    "heads": [s.anchor == "head" for s in f.sprites],
+                }
                 for f in filters.values()
             ],
             "filter": active_filter,

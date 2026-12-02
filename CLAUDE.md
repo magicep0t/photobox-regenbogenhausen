@@ -97,7 +97,8 @@ backend/photobox/
   camera/unavailable.py  UnavailableCamera: notice frame "Kamera nicht gefunden", capture → 503
   filters/         costumes on people, offline: detect.py (YuNet faces + MoveNet bodies via onnxruntime →
                    Person), library.py (loads frontend/filters/*/filter.json), place.py (affine matrix per
-                   picture, same for live view and photo), paint.py (into the full-resolution photo, Pillow),
+                   picture, same for live view and photo; FACE_WINDOW = nobody's face is
+                   covered by others, duplicated in app.js), paint.py (into the full-resolution photo, Pillow),
                    live.py (LiveFilter: face thread + body thread, only while a filter is on and watched;
                    Tracker ids); models/ (MoveNet, 19 MB, not in git → deploy/get-models.sh)
   history.py       SystemHistory: background task samples /proc/stat (CPU % from deltas), thermal zone,
@@ -153,7 +154,7 @@ docs/PLAN.md       phases 0–11 (all done) and later ideas
 ## 4. API
 
 Touch side (127.0.0.1:8000): `GET /api/health` (build, camera), `GET /api/config`
-(UI flags: hotspot = phone sharing on now, hotspot_enabled, link_seconds, power_off, reboot, network_mode, home_wifis [{id, ssid}], ssh_password, camera, filters [{id, name, sprites, widths}], filter = chosen id or null),
+(UI flags: hotspot = phone sharing on now, hotspot_enabled, link_seconds, power_off, reboot, network_mode, home_wifis [{id, ssid}], ssh_password, camera, filters [{id, name, sprites, widths, heads}], filter = chosen id or null),
 `GET /api/stream` (MJPEG), `GET /api/snapshot`, `POST /api/capture` (503 = no camera),
 `POST /api/filter {"id"|null}` (kept in ../filter.json), `GET /api/filter/live` (server-sent events: where each
 costume part goes, matrices for a picture of width 1), `GET /api/photos?limit`, `GET /photos/{name}`, `GET /thumbs/{name}`,
@@ -188,7 +189,7 @@ Cable end0 via netplan (DHCP). Kiosk screenshot:
 
 ```bash
 cd backend && python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python -m pytest -q                                   # 86 tests
+.venv/bin/python -m pytest -q                                   # 87 tests
 PHOTOBOX_CONFIG=../config.local.toml .venv/bin/python -m photobox   # mock camera, :8765, portal :8766
 ```
 

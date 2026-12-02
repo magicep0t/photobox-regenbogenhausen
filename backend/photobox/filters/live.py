@@ -19,7 +19,7 @@ from PIL import Image
 from ..camera.base import FrameBuffer
 from .detect import Detector, Person, follow, merge
 from .library import Filter
-from .place import place
+from .place import head_matrix, place
 
 log = logging.getLogger(__name__)
 
@@ -178,6 +178,7 @@ class LiveFilter:
         message = {
             "filter": filt.id if filt else None,
             "aspect": round(width / height, 4),
+            "faces": [[k, [round(v / width, 6) for v in head_matrix(p)]] for k, p in tracked] if filt else [],
             "items": [[tracked[i][0], j, [round(v / width, 6) for v in m]] for i, j, m in items],
         }
         self.updates.publish(json.dumps(message, separators=(",", ":")).encode())

@@ -7,19 +7,22 @@ import math
 import time
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
-from .detect import Detector
+from .detect import Detector, Point
 from .library import TEMPLATES, Filter
-from .place import Matrix, place
+from .place import Matrix, face_outline, head_matrix, place
 
 log = logging.getLogger(__name__)
 
 DETECT_SIZE = 1024  # longer side of the copy in which people are searched
 
 
-def paste(photo: Image.Image, sprite: Image.Image, template_width: int, m: Matrix) -> None:
-    """Draw ``sprite`` with its template matrix; only the touched part of the photo is processed."""
+def paste(photo: Image.Image, sprite: Image.Image, template_width: int, m: Matrix, keep: list[list[Point]] = []) -> None:  # noqa: B006
+    """Draw ``sprite`` with its template matrix, but not inside the polygons ``keep``.
+
+    Only the touched part of the photo is processed.
+    """
     unit = template_width / sprite.width  # template units per sprite pixel
     a, b, c, d, e, f = (m[0] * unit, m[1] * unit, m[2] * unit, m[3] * unit, m[4], m[5])
     # shrink a lot in two steps, otherwise thin lines get jagged
@@ -39,7 +42,11 @@ def paste(photo: Image.Image, sprite: Image.Image, template_width: int, m: Matri
     ox, oy = x0 - e, y0 - f
     inverse = (d / det, -c / det, (d * ox - c * oy) / det, -b / det, a / det, (a * oy - b * ox) / det)
     part = sprite.transform((x1 - x0, y1 - y0), Image.Transform.AFFINE, inverse, Image.Resampling.BILINEAR)
-    photo.paste(part, (x0, y0), part)
+    mask = part.getchannel("A")
+    draw = ImageDraw.Draw(mask)
+    for outline in keep:
+        draw.polygon([(x - x0, y - y0) for x, y in outline], fill=0)
+    photo.paste(part, (x0, y0), mask)
 
 
 def paint(photo: Image.Image, filt: Filter, detector: Detector) -> int:
@@ -52,12 +59,14 @@ def paint(photo: Image.Image, filt: Filter, detector: Detector) -> int:
     people = detector.detect(small)
     scale = photo.width / small.width
     sprites: dict[str, Image.Image] = {}
-    for _, j, m in place(filt, people, *small.size):
+    faces = [face_outline(tuple(v * scale for v in head_matrix(p))) for p in people]
+    for i, j, m in place(filt, people, *small.size):
         sprite = filt.sprites[j]
         if sprite.file not in sprites:
             with Image.open(filt.directory / sprite.file) as img:
                 sprites[sprite.file] = img.convert("RGBA")
-        paste(photo, sprites[sprite.file], TEMPLATES[sprite.anchor][0], tuple(v * scale for v in m))
+        keep = [f for k, f in enumerate(faces) if k != i or sprite.anchor != "head"]
+        paste(photo, sprites[sprite.file], TEMPLATES[sprite.anchor][0], tuple(v * scale for v in m), keep)
     return len(people)
 
 
