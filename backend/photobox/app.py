@@ -197,7 +197,7 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
     # ------------------------------------------------------------ filters
 
     @app.post("/api/filter")
-    async def choose_filter(id: str | None = Body(..., embed=True)):
+    async def choose_filter(id: str | None = Body(None, embed=True)):  # Debian's FastAPI rejects null for "..."
         """Choose a filter (null = none) for the live view and all following photos."""
         nonlocal active_filter
         if id is not None and id not in filters:
