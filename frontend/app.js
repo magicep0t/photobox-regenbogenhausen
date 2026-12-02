@@ -151,7 +151,6 @@ const MENUS = {
       icon: "select",
       action: startSelecting,
       disabled: galleryPhotos.length === 0,
-      when: config.hotspot_enabled,
     },
   ],
   select: () => [
@@ -161,9 +160,11 @@ const MENUS = {
       icon: "phone",
       sub: fmt(selected.size === 1 ? "selected_one" : "selected_many", { n: selected.size }),
       primary: true,
-      action: () => sharePhotos(galleryPhotos.filter((p) => selected.has(p.name)), "select"),
+      action: shareSelected,
       disabled: selected.size === 0,
+      when: config.hotspot_enabled,
     },
+    { key: "trash", icon: "trash", danger: true, action: askTrash, disabled: selected.size === 0 },
   ],
   viewer: () => [
     { key: "previous", icon: "prev", grow: true, action: () => step(-1), disabled: viewerIndex <= 0 },
@@ -649,11 +650,31 @@ async function openGallery() {
   if (state === "gallery") renderMenu(); // "Select" needs photos
 }
 
-// select several photos to send them to a phone together
+// select several photos to send them to a phone together or to delete them
 function startSelecting() {
   selected.clear();
   for (const thumb of galleryGrid.children) thumb.classList.remove("selected");
   setState("select");
+}
+
+function shareSelected() {
+  if (selected.size > config.max_shared) return showToast(fmt("selected_max", { n: config.max_shared }), "info");
+  sharePhotos(galleryPhotos.filter((p) => selected.has(p.name)), "select");
+}
+
+// the photos only leave the gallery, the files are kept in the trash folder
+function askTrash() {
+  ask({
+    title: selected.size === 1 ? "q_trash_one" : "q_trash_many",
+    text: "q_trash_text",
+    values: { n: selected.size },
+    icon: "trash",
+    yes: "trash_confirm",
+    danger: true,
+    cancel: () => setState("select"),
+    run: () => post("/api/photos/trash", { names: [...selected] }),
+    after: openGallery,
+  });
 }
 
 let lastToggle = { thumb: null, at: 0 };
@@ -663,10 +684,7 @@ function toggleSelected(thumb) {
   if (lastToggle.thumb === thumb && now - lastToggle.at < CLICK_GUARD_MS) return; // doubled tap
   lastToggle = { thumb, at: now };
   const { name } = thumb.dataset;
-  if (!selected.delete(name)) {
-    if (selected.size >= config.max_shared) return showToast(fmt("selected_max", { n: config.max_shared }), "info");
-    selected.add(name);
-  }
+  if (!selected.delete(name)) selected.add(name);
   thumb.classList.toggle("selected", selected.has(name));
   renderMenu();
 }
@@ -1288,7 +1306,7 @@ async function confirmYes() {
   } catch (err) {
     console.error("settings action failed", err);
     showToast(t("error_settings"));
-    openSettings();
+    (question.cancel ?? openSettings)();
     return;
   }
   if (question.after) question.after();

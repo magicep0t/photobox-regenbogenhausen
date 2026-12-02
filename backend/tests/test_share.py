@@ -331,3 +331,23 @@ def test_hotspot_needs_password(tmp_path):
     f.write_text("[hotspot]\nenabled = true\npassword = \"short\"\n")
     with pytest.raises(ValueError, match="password"):
         load_config(f)
+
+
+# ---------------------------------------------------------------- deleting
+
+
+def test_trash_hides_photos_but_keeps_the_files(tmp_path):
+    local, phone = local_and_phone(tmp_path)
+    with local, phone:
+        names = [local.post("/api/capture").json()["name"] for _ in range(3)]
+        content = (tmp_path / "photos" / names[0]).read_bytes()
+        link = local.post("/api/share", json={"names": names[:1]}).json()["url"].removeprefix("http://testserver")
+        r = local.post("/api/photos/trash", json={"names": [names[0], names[1], names[0], "../secret", "20260101-120000-abcdef.jpg"]})
+        assert r.json() == {"trashed": 2}
+        assert [p["name"] for p in local.get("/api/photos").json()] == [names[2]]
+        assert (tmp_path / "photos/Papierkorb" / names[0]).read_bytes() == content
+        assert local.get(f"/photos/{names[0]}").status_code == 404
+        assert local.get(f"/thumbs/{names[0]}").status_code == 404
+        assert phone.get(link).status_code == 410  # links to it end too
+        assert phone.post("/api/photos/trash", json={"names": [names[2]]}).status_code == 404  # not for phones
+        assert local.get("/api/status").json()["usage"]["photos_stored"] == 1

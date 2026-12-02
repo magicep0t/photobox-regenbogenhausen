@@ -17,6 +17,7 @@ NAME_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}\.jpg$")
 THUMB_SIZE = (480, 480)
 # lives next to the photos directory, so it survives deleting all photos
 STATS_FILE = "photo-stats.json"
+TRASH_DIR = "Papierkorb"  # inside the photos directory; photos deleted on the touchscreen end up here
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,7 @@ class PhotoStore:
         self.directory = directory
         self.thumbs_dir = directory / ".thumbs"
         self.originals_dir = directory / ".originals"  # photos without their filter, not in the gallery
+        self.trash_dir = directory / TRASH_DIR
         self.stats_file = directory.parent / STATS_FILE
 
     def thumb(self, name: str) -> Path | None:
@@ -68,6 +70,19 @@ class PhotoStore:
             return None
         path = self.directory / name
         return path if path.is_file() else None
+
+    def trash(self, names: list[str]) -> int:
+        """Take photos out of the gallery; the files stay in the trash folder. Returns how many."""
+        moved = 0
+        for name in names:
+            path = self.get(name)
+            if path is None:
+                continue  # already gone
+            self.trash_dir.mkdir(mode=0o750, exist_ok=True)
+            path.replace(self.trash_dir / name)
+            (self.thumbs_dir / name).unlink(missing_ok=True)
+            moved += 1
+        return moved
 
     @staticmethod
     def photo(path: Path) -> Photo:

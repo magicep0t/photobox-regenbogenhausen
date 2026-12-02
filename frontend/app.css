@@ -178,7 +178,7 @@ img { -webkit-user-drag: none; }
 }
 [data-state="countdown"] #countdown { display: flex; }
 #countdown.tick { animation: tick 1s ease-out; }
-#countdown.small { font-size: 160px; }
+#countdown.small { align-items: flex-end; padding-bottom: 4vh; font-size: 80px; }
 
 #flash {
   position: absolute;

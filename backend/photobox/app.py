@@ -323,6 +323,13 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
     async def list_photos(limit: int = Query(50, ge=1, le=500)):
         return [p.to_dict() for p in store.list(limit=limit)]
 
+    @app.post("/api/photos/trash")
+    async def trash_photos(names: list[str] = Body(..., embed=True)):
+        """Remove photos from the gallery; the files are kept in the trash folder (see PhotoStore.trash)."""
+        moved = await asyncio.to_thread(store.trash, names)
+        log.info("%d photos moved to the trash", moved)
+        return {"trashed": moved}
+
     @app.get("/photos/{name}")
     async def get_photo(name: str):
         path = store.get(name)
