@@ -1,0 +1,14 @@
+{
+  "name": {"de": "Engel", "en": "Angels"},
+  "order": 40,
+  "sprites": [
+    {"file": "behind.png", "anchor": "head", "when": "close"},
+    {"file": "wings.png", "anchor": "body", "when": "full"},
+    {"file": "body.png", "anchor": "body", "when": "full"},
+    {"file": "arm.png", "anchor": "limb", "when": "full", "joints": ["shoulder_l", "elbow_l"]},
+    {"file": "arm.png", "anchor": "limb", "when": "full", "joints": ["shoulder_r", "elbow_r"], "flip": true},
+    {"file": "sleeve.png", "anchor": "limb", "when": "full", "joints": ["elbow_l", "wrist_l"]},
+    {"file": "sleeve.png", "anchor": "limb", "when": "full", "joints": ["elbow_r", "wrist_r"], "flip": true},
+    {"file": "head.png", "anchor": "head", "when": "always"}
+  ]
+}

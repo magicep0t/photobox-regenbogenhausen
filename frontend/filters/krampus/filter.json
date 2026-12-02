@@ -1,0 +1,17 @@
+{
+  "name": {"de": "Krampus", "en": "Krampus"},
+  "order": 30,
+  "sprites": [
+    {"file": "tail.png", "anchor": "body", "when": "full"},
+    {"file": "thigh.png", "anchor": "limb", "when": "full", "joints": ["hip_l", "knee_l"]},
+    {"file": "thigh.png", "anchor": "limb", "when": "full", "joints": ["hip_r", "knee_r"], "flip": true},
+    {"file": "hoof.png", "anchor": "limb", "when": "full", "joints": ["knee_l", "ankle_l"], "flip": true},
+    {"file": "hoof.png", "anchor": "limb", "when": "full", "joints": ["knee_r", "ankle_r"]},
+    {"file": "body.png", "anchor": "body", "when": "full"},
+    {"file": "arm.png", "anchor": "limb", "when": "full", "joints": ["shoulder_l", "elbow_l"]},
+    {"file": "arm.png", "anchor": "limb", "when": "full", "joints": ["shoulder_r", "elbow_r"], "flip": true},
+    {"file": "forearm.png", "anchor": "limb", "when": "full", "joints": ["elbow_l", "wrist_l"]},
+    {"file": "forearm.png", "anchor": "limb", "when": "full", "joints": ["elbow_r", "wrist_r"], "flip": true},
+    {"file": "head.png", "anchor": "head", "when": "always"}
+  ]
+}

@@ -9,6 +9,7 @@
 //         settings → netmode → settings      (Wi-Fi mode: home / standalone / photobox)
 //         netmode → homewifi → settings      (which home Wi-Fi, if there are several)
 //         settings → confirm → settings      (SSH, restart)
+//         live ↔ filters (strip at the bottom of the live picture)
 //         settings → power1 → power2 → powering (two confirmations)
 //         settings → confirm → rebooting
 
@@ -40,6 +41,8 @@ const helpEl = $("#help");
 const helpSections = $("#help-sections");
 const netmodeCards = $("#netmode-cards");
 const homewifiList = $("#homewifi-list");
+const costumes = $("#costumes");
+const filterStrip = $("#filter-strip");
 const historyCharts = $("#history-charts");
 
 let config = {
@@ -56,6 +59,8 @@ let config = {
   home_wifis: [], // [{id, ssid}] to choose from in home mode
   ssh_password: false,
   camera: true,
+  filters: [], // [{id, name: {en, de}, sprites: [file], widths: [template width]}]
+  filter: null, // id of the chosen one
 };
 let lang = "en";
 let state = "live";
@@ -84,8 +89,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Taking a photo: tap the live preview (the hint says so), no extra button.
 // Items with `when: false` are left out (e.g. no hotspot configured).
 const liveMenu = (disabled) => [
+  {
+    key: "filter",
+    icon: "filter",
+    sub: filterName(config.filter),
+    primary: state === "filters",
+    grow: true,
+    action: () => (state === "filters" ? closeFilters() : openFilters()),
+    disabled,
+    when: config.filters.length > 0 && config.camera,
+  },
   { key: "gallery", icon: "gallery", grow: true, action: openGallery, disabled },
-  { key: "phone_wifi", icon: "wifi", action: () => withHotspot("live", openWifi), disabled, when: config.hotspot_enabled },
+  { key: "phone_wifi", icon: "wifi", action: () => withHotspot(state, openWifi), disabled, when: config.hotspot_enabled },
   { key: "language", icon: "language", small: true, action: toggleLanguage, disabled },
   { key: "settings", icon: "settings", small: true, action: openSettings, disabled },
 ];
@@ -120,6 +135,7 @@ function settingsMenu() {
 
 const MENUS = {
   live: () => liveMenu(false),
+  filters: () => liveMenu(false),
   countdown: () => liveMenu(true),
   result: () => [
     { key: "again", icon: "again", primary: true, action: startCountdown },
@@ -204,6 +220,7 @@ function renderMenu() {
       btn.disabled = !!item.disabled;
       btn.innerHTML = `<svg aria-hidden="true"><use href="#icon-${item.icon}"></use></svg><span></span>`;
       btn.querySelector("span").textContent = item.text ?? t(item.key);
+      if (item.sub) btn.querySelector("span").append(el("small", null, item.sub));
       if (item.action) btn.addEventListener("click", item.action);
       return btn;
     }),
@@ -225,6 +242,7 @@ function setState(next) {
   if (BOX_STATES.includes(next)) renderBox();
   if (!STATUS_STATES.includes(next)) stopStatus();
   if (next !== "history") stopHistory();
+  updateCostumes();
   renderMenu();
   resetIdleTimer();
 }
@@ -235,6 +253,7 @@ function applyTexts() {
   if (BOX_STATES.includes(state)) renderBox();
   if (status) renderStatus();
   if (state === "help") renderHelp();
+  renderFilters();
   if (state === "netmode") renderNetmode();
   if (state === "homewifi") renderHomewifi();
   if (state === "history") renderHistory();
@@ -298,8 +317,174 @@ preview.addEventListener("error", () => {
 
 // tap on the live preview also starts a photo
 $("#stage").addEventListener("click", (e) => {
-  if (state === "live" && e.target === preview) startCountdown();
+  if (e.target !== preview) return;
+  if (state === "live") startCountdown();
+  if (state === "filters") closeFilters(); // no photo by accident while choosing
 });
+
+// ---------- filters: costumes over the live picture ----------
+
+// The strip: whatever is in the middle is chosen right away and can be tried
+// on. Tapping it, the menu button or the picture keeps it and closes the strip.
+
+const filterName = (id) => config.filters.find((f) => f.id === id)?.name[lang];
+
+function renderFilters() {
+  filterStrip.replaceChildren(
+    ...[null, ...config.filters.map((f) => f.id)].map((id) => {
+      const item = el("button", "filter-item");
+      item.dataset.id = id ?? "";
+      const pic = el("span", "pic");
+      if (id) {
+        const img = document.createElement("img");
+        img.src = `filters/${id}/icon.png`;
+        img.alt = "";
+        pic.append(img);
+      } else {
+        pic.innerHTML = '<svg aria-hidden="true"><use href="#icon-none"></use></svg>';
+      }
+      item.append(pic, el("span", null, id ? filterName(id) : t("filter_none")));
+      item.insertAdjacentHTML("beforeend", '<svg class="check" aria-hidden="true"><use href="#icon-done"></use></svg>');
+      item.addEventListener("click", () => (item === middleFilter() ? closeFilters() : centerFilter(item, "smooth")));
+      return item;
+    }),
+  );
+  markFilter();
+  if (state === "filters") centerFilter(filterItem(config.filter), "instant");
+}
+
+const filterItem = (id) => filterStrip.querySelector(`[data-id="${id ?? ""}"]`);
+
+function centerFilter(item, behavior) {
+  filterStrip.scrollTo({ left: item.offsetLeft + item.offsetWidth / 2 - filterStrip.clientWidth / 2, behavior });
+}
+
+function middleFilter() {
+  const middle = filterStrip.scrollLeft + filterStrip.clientWidth / 2;
+  const distance = (item) => Math.abs(item.offsetLeft + item.offsetWidth / 2 - middle);
+  return [...filterStrip.children].reduce((a, b) => (distance(b) < distance(a) ? b : a));
+}
+
+function markFilter() {
+  for (const item of filterStrip.children) item.classList.toggle("active", item.dataset.id === (config.filter ?? ""));
+}
+
+function openFilters() {
+  setState("filters");
+  centerFilter(filterItem(config.filter), "instant");
+}
+
+function closeFilters() {
+  chooseFilter(middleFilter().dataset.id || null); // the strip may still be moving
+  setState("live");
+}
+
+let filterTimer = null;
+filterStrip.addEventListener("scroll", () => {
+  resetIdleTimer();
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => {
+    if (state === "filters") chooseFilter(middleFilter().dataset.id || null);
+  }, 120);
+});
+
+async function chooseFilter(id) {
+  if (id === config.filter) return;
+  const before = config.filter;
+  config.filter = id;
+  markFilter();
+  updateCostumes();
+  renderMenu();
+  try {
+    await post("/api/filter", { id });
+  } catch (err) {
+    console.error("filter failed", err);
+    if (config.filter !== id) return; // another one was chosen meanwhile
+    config.filter = before;
+    markFilter();
+    updateCostumes();
+    renderMenu();
+    showToast(t("error_settings"));
+  }
+}
+
+// The backend finds the people and says where each picture goes (a matrix, see
+// backend/photobox/filters/place.py); here they are drawn and moved smoothly.
+
+const COSTUME_STATES = ["live", "filters", "countdown"];
+const COSTUME_RES = 0.6; // canvas pixels per screen pixel, saves work on the Pi
+const COSTUME_FPS = 20;
+const COSTUME_EASE_MS = 80; // how fast a costume follows its person
+let costumeEvents = null;
+let costumeAspect = 4 / 3;
+let costumeItems = new Map(); // "person:sprite" → {sprite, now: matrix, goal: matrix}
+let costumeImages = []; // of the chosen filter
+let costumeFilter = null; // whose pictures are loaded
+let costumeDrawn = 0;
+let costumeFrame = null;
+
+function updateCostumes() {
+  const on = config.filter && COSTUME_STATES.includes(state);
+  if (costumeFilter !== config.filter) {
+    costumeFilter = config.filter;
+    costumeItems.clear();
+    costumeImages = (config.filters.find((f) => f.id === config.filter)?.sprites ?? []).map((file) => {
+      const img = new Image();
+      img.src = `filters/${config.filter}/${file}`;
+      return img;
+    });
+  }
+  if (on && !costumeEvents) {
+    costumeEvents = new EventSource("/api/filter/live");
+    costumeEvents.onmessage = (e) => placeCostumes(JSON.parse(e.data));
+    costumes.width = costumes.clientWidth * COSTUME_RES;
+    costumes.height = costumes.clientHeight * COSTUME_RES;
+    costumeFrame = requestAnimationFrame(drawCostumes);
+  } else if (!on && costumeEvents) {
+    costumeEvents.close();
+    costumeEvents = null;
+    cancelAnimationFrame(costumeFrame);
+    costumeItems.clear();
+    costumes.getContext("2d").clearRect(0, 0, costumes.width, costumes.height);
+  }
+}
+
+function placeCostumes(message) {
+  if (message.filter !== config.filter) return; // sent before the last change
+  costumeAspect = message.aspect;
+  const items = new Map();
+  for (const [person, sprite, goal] of message.items) {
+    const key = `${person}:${sprite}`;
+    items.set(key, { sprite, goal, now: costumeItems.get(key)?.now ?? goal });
+  }
+  costumeItems = items; // keeps the painting order of the message
+}
+
+function drawCostumes(time) {
+  costumeFrame = requestAnimationFrame(drawCostumes);
+  const elapsed = time - costumeDrawn;
+  if (elapsed < 1000 / COSTUME_FPS - 4) return;
+  costumeDrawn = time;
+  const ctx = costumes.getContext("2d");
+  const { width, height } = costumes;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  // same as "object-fit: cover" of the preview
+  const scale = Math.max(width, height * costumeAspect);
+  const left = (width - scale) / 2;
+  const top = (height - scale / costumeAspect) / 2;
+  const widths = config.filters.find((f) => f.id === config.filter)?.widths ?? [];
+  const ease = 1 - Math.exp(-elapsed / COSTUME_EASE_MS);
+  for (const item of costumeItems.values()) {
+    item.now = item.now.map((v, i) => v + (item.goal[i] - v) * ease);
+    const img = costumeImages[item.sprite];
+    if (!img?.complete || !img.naturalWidth) continue;
+    const [a, b, c, d, e, f] = item.now;
+    const unit = (scale * widths[item.sprite]) / img.naturalWidth;
+    ctx.setTransform(a * unit, b * unit, c * unit, d * unit, e * scale + left, f * scale + top);
+    ctx.drawImage(img, 0, 0);
+  }
+}
 
 // ---------- photo flow ----------
 
@@ -322,6 +507,9 @@ async function startCountdown() {
   flash.classList.remove("on");
   void flash.offsetWidth;
   flash.classList.add("on");
+  const dressing = setTimeout(() => {
+    if (config.filter) countdownEl.textContent = t("filter_working"); // painting takes a few seconds
+  }, 1500);
 
   try {
     const res = await fetch("/api/capture", { method: "POST" });
@@ -338,6 +526,8 @@ async function startCountdown() {
     console.error("capture failed", err);
     showToast(t("error_capture"));
     setState("live");
+  } finally {
+    clearTimeout(dressing);
   }
 }
 
@@ -964,7 +1154,7 @@ function renderHelp() {
     admin_ip: status?.admin_wifi?.address ?? ADMIN_IP,
   };
   helpSections.replaceChildren(
-    ...HELP[lang].filter((s) => !s.when || config[s.when]).map((s) => {
+    ...HELP[lang].filter((s) => !s.when || (Array.isArray(config[s.when]) ? config[s.when].length : config[s.when])).map((s) => {
       const section = el("section", "help-card");
       const list = el("ul");
       for (const item of s.items) {
@@ -1177,7 +1367,7 @@ async function init() {
   } catch { /* keep defaults */ }
   lang = loadLanguage(config.default_language);
   // without a camera the preview shows a notice, which must stay readable
-  preview.classList.toggle("mirrored", !!config.mirror_preview && config.camera);
+  for (const layer of [preview, costumes]) layer.classList.toggle("mirrored", !!config.mirror_preview && config.camera);
   app.classList.toggle("no-camera", !config.camera);
   applyTexts();
   setState("live");

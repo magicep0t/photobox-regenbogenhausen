@@ -39,6 +39,9 @@ straight into the booth.
 - **Photo to a phone:** tap *To phone* on the photo, scan code ① to join the
   Wi-Fi, then save the photo from the page that opens (or scan code ②). Links
   work for 5 minutes.
+- **Filter:** dress everybody up as Santas, Krampus & co.; swipe through the
+  strip, the one in the middle is on. Own costumes: see
+  [frontend/filters/README.md](frontend/filters/README.md).
 - **Gallery:** browse and swipe through all photos.
 - **Settings (gear):** status of network, connected devices, SSH and
   temperature; switch between *home Wi-Fi* (one or several to choose from) and *standalone* (own Wi-Fi, with a

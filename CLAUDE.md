@@ -70,7 +70,7 @@ Later: gphoto2 camera, printer (CUPS), GPIO buzzer, branding.
 
 Screen layout: stage (preview/layers) left, menu column 260 px right.
 UI states (`frontend/app.js`):
-`live → countdown → result → live`, `live → gallery → viewer`,
+`live → countdown → result → live`, `live ↔ filters` (strip at the bottom, the middle one is chosen), `live → gallery → viewer`,
 `result|viewer → share` (QR ① Wi-Fi, ② photo link), `live → wifi`,
 `live → settings → netmode (→ homewifi, if `[home_wifi]` has entries) | confirm | help | history | power1 → power2 → powering | rebooting`
 (history = tap the System card: SVG charts of CPU %, temperature, memory %; ranges 15 min–7 days, tap = value at that time).
@@ -95,11 +95,17 @@ backend/photobox/
                    LensPosition, switch to still config, then back
   camera/mock.py   Pillow test images (dev/tests)
   camera/unavailable.py  UnavailableCamera: notice frame "Kamera nicht gefunden", capture → 503
+  filters/         costumes on people, offline: detect.py (YuNet faces + MoveNet bodies via onnxruntime →
+                   Person), library.py (loads frontend/filters/*/filter.json), place.py (affine matrix per
+                   picture, same for live view and photo), paint.py (into the full-resolution photo, Pillow),
+                   live.py (LiveFilter: face thread + body thread, only while a filter is on and watched;
+                   Tracker ids); models/ (MoveNet, 19 MB, not in git → deploy/get-models.sh)
   history.py       SystemHistory: background task samples /proc/stat (CPU % from deltas), thermal zone,
                    /proc/meminfo every 5 s; appends to ../system-history.csv (t,cpu,temp,mem), keeps 7 days
                    (older dropped, file rewritten ~hourly; clock going back drops the "future");
                    compact arrays in memory; series() averages into ≤ 360 time slots
-  photos.py        PhotoStore: names YYYYMMDD-HHMMSS-xxxxxx.jpg, thumbs in .thumbs/ (480 px), count(),
+  photos.py        PhotoStore: names YYYYMMDD-HHMMSS-xxxxxx.jpg, thumbs in .thumbs/ (480 px), photos without
+                   their filter in .originals/ (same name, not in the gallery), count(),
                    count_since(), taken_total()/record_taken() (counter ../photo-stats.json, survives
                    deleting photos)
   share.py         ShareLinks (random tokens, TTL, active()), SignedIn (portal "Done" per IP),
@@ -107,16 +113,22 @@ backend/photobox/
   system.py        status collectors (ip -j, networkctl --json, ss, /sys, vcgencmd,
                    timedatectl), parsers, execute() for [system] commands; MODES; wlan0 "role"
                    home|admin|guest
-backend/tests/     test_app.py, test_share.py, test_system.py (pytest, mock camera)
+backend/tests/     test_app.py, test_filters.py, test_share.py, test_system.py (pytest, mock camera)
 frontend/          index.html (SVG icon symbols, layers), app.js (states/menus), app.css, i18n.js (TEXTS + HELP)
+  filters/<id>/    one filter: filter.json, icon.png, costume parts; **README.md there = guide for drawing
+                   or replacing costumes**. The UI draws them on <canvas id="costumes"> over the preview
+art/               draw.py draws the costumes (SVG → PNG with Chromium, overwrites frontend/filters/<id>),
+                   svg/ sources, templates/ for other artists
 deploy/
   deploy.sh        laptop → Pi: tests, rsync backend/frontend/deploy to /opt/photobox (root-owned),
                    reinstall changed units/polkit/udev, re-apply the network mode if hotspot/admin
                    changed, restart what changed, health check.
                    Options: --dry-run --no-tests --host=ADDR. Reads deploy/.env (PHOTOBOX_HOST,
                    PHOTOBOX_SSH_USER, PHOTOBOX_SSH_OPTS)
+  get-models.sh    downloads the body model for the filters (checksum), called by deploy.sh
   setup-pi.sh      idempotent base setup as root: apt packages, user photobox (video,input,render),
-                   dirs, polkit, config_default() adds missing config keys (never overwrites),
+                   dirs, onnxruntime wheel → /opt/photobox/vendor (Debian's package crashes on the
+                   Pi 4: illegal instruction), polkit, config_default() adds missing config keys (never overwrites),
                    random hotspot/admin passwords, removes old USB-stick files, udev, enable units,
                    disables wpa_supplicant@wlan0 autostart. Re-run after deploys adding system parts
   systemd/         photobox, photobox-kiosk, photobox-hotspot, photobox-hotspot-dns, photobox-netmode,
@@ -135,15 +147,16 @@ deploy/
   polkit/50-photobox.rules   udev/70-photobox-touch.rules (LIBINPUT_IGNORE_DEVICE on the mouse half)
   kiosk/cursors/default/ invisible Xcursor theme named "default" (cage ignores XCURSOR_THEME); kiosk unit sets XCURSOR_PATH
 config.example.toml  all keys with defaults/comments
-docs/PLAN.md       phases 0–10 (all done) and later ideas
+docs/PLAN.md       phases 0–11 (all done) and later ideas
 ```
 
 ## 4. API
 
 Touch side (127.0.0.1:8000): `GET /api/health` (build, camera), `GET /api/config`
-(UI flags: hotspot = phone sharing on now, hotspot_enabled, link_seconds, power_off, reboot, network_mode, home_wifis [{id, ssid}], ssh_password, camera),
+(UI flags: hotspot = phone sharing on now, hotspot_enabled, link_seconds, power_off, reboot, network_mode, home_wifis [{id, ssid}], ssh_password, camera, filters [{id, name, sprites, widths}], filter = chosen id or null),
 `GET /api/stream` (MJPEG), `GET /api/snapshot`, `POST /api/capture` (503 = no camera),
-`GET /api/photos?limit`, `GET /photos/{name}`, `GET /thumbs/{name}`,
+`POST /api/filter {"id"|null}` (kept in ../filter.json), `GET /api/filter/live` (server-sent events: where each
+costume part goes, matrices for a picture of width 1), `GET /api/photos?limit`, `GET /photos/{name}`, `GET /thumbs/{name}`,
 `GET /api/hotspot`, `POST /api/share/{name}` (link + QR, `link_seconds`=300; both 409
 outside photobox mode, always on if no `network_mode_command`),
 `GET /api/status` (`mode`, `home_wifi` = chosen ID or null, + `usage` {photos_24h, photos_total, photos_stored}, `hotspot`, `system.cpu_percent`),
@@ -155,6 +168,10 @@ Phone side (10.42.0.1:80): connectivity probes → 302 to portal until "Done"
 (`POST /signin`), then success answers; `/` lists all active shared photos
 (newest first) or a waiting page; `/d/{token}`, `/d/{token}/photo.jpg[?download=1]`;
 anything else 404. Static UI files are served with `Cache-Control: no-cache`.
+
+Filters on the Pi 4 (2 GB, kiosk running): faces ~0.1 s, bodies ~0.4 s, live view 5–7 updates/s, a photo
+takes about 3 s longer for one person and 7–9 s for 12; backend ~165 MB, < 50 °C with the fan. While a filter is on,
+`/api/stream` drops every third picture to free CPU. If a filter fails, the plain photo is kept.
 
 ## 5. Pi paths
 
@@ -171,7 +188,7 @@ Cable end0 via netplan (DHCP). Kiosk screenshot:
 
 ```bash
 cd backend && python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python -m pytest -q                                   # 75 tests
+.venv/bin/python -m pytest -q                                   # 86 tests
 PHOTOBOX_CONFIG=../config.local.toml .venv/bin/python -m photobox   # mock camera, :8765, portal :8766
 ```
 

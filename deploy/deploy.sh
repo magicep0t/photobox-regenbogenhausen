@@ -58,6 +58,8 @@ if [ "$RUN_TESTS" = 1 ]; then
   fi
 fi
 
+bash deploy/get-models.sh || echo "Photo filters will be missing (model not downloaded)."
+
 step "Connection to $TARGET"
 remote 'sudo -n true' || { echo "Cannot SSH in or no passwordless sudo." >&2; exit 1; }
 echo "ok"

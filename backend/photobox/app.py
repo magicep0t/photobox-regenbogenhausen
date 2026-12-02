@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import tempfile
@@ -17,6 +18,8 @@ from . import __version__, system
 from .camera import Camera, create_camera
 from .camera.unavailable import CameraUnavailable, UnavailableCamera
 from .config import Config, load_config
+from .filters import Detector, LiveFilter, load_filters, paint_file
+from .filters.library import TEMPLATES
 from .history import HISTORY_FILE, SystemHistory
 from .photos import PhotoStore
 from .share import (
@@ -37,6 +40,7 @@ log = logging.getLogger(__name__)
 
 BOUNDARY = "frame"
 NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+FILTER_FILE = "filter.json"  # the chosen filter, next to the photos directory
 DEFAULT_FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 
 
@@ -66,6 +70,21 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
     signed_in = SignedIn()
     background: set[asyncio.Task] = set()
     history = SystemHistory(cfg.photos_dir.parent / HISTORY_FILE)
+    frontend = cfg.frontend_dir or DEFAULT_FRONTEND_DIR
+
+    # costumes: painted into photos here, drawn over the live view by the touch UI
+    detector = Detector()
+    filters = load_filters(frontend / "filters") if cfg.ui.filters and detector.available else {}
+    if cfg.ui.filters and not filters:
+        log.warning("No filters: pictures, models or onnxruntime are missing")
+    live = LiveFilter(cam.preview, detector)
+    filter_file = cfg.photos_dir.parent / FILTER_FILE
+    active_filter: str | None = None
+    try:
+        saved = json.loads(filter_file.read_text())["id"]
+        active_filter = saved if saved in filters else None
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -78,6 +97,10 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             cam = UnavailableCamera(str(err))
             await asyncio.to_thread(cam.start)
         log.info("Camera started: %s", cam.name)
+        if filters:
+            live.use(cam.preview)
+            live.choose(filters.get(active_filter))
+            live.start()
 
         async def record():  # CPU, temperature, memory for the charts
             try:
@@ -96,6 +119,7 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             yield
         finally:
             recorder.cancel()
+            await asyncio.to_thread(live.stop)
             await asyncio.to_thread(cam.stop)
 
     app = FastAPI(title="Photobox", version=__version__, lifespan=lifespan)
@@ -163,16 +187,76 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             "home_wifis": [{"id": i, "ssid": ssid} for i, ssid in cfg.home_wifi.items()],
             "ssh_password": bool(cfg.system.ssh_password_command),
             "camera": not isinstance(cam, UnavailableCamera),
+            "filters": [
+                {"id": f.id, "name": f.name, "sprites": [s.file for s in f.sprites], "widths": [TEMPLATES[s.anchor][0] for s in f.sprites]}
+                for f in filters.values()
+            ],
+            "filter": active_filter,
         }
+
+    # ------------------------------------------------------------ filters
+
+    @app.post("/api/filter")
+    async def choose_filter(id: str | None = Body(..., embed=True)):
+        """Choose a filter (null = none) for the live view and all following photos."""
+        nonlocal active_filter
+        if id is not None and id not in filters:
+            raise HTTPException(404, "No such filter")
+        active_filter = id
+        live.choose(filters.get(id))
+        try:
+            tmp = filter_file.with_name(f".{FILTER_FILE}.tmp")
+            tmp.write_text(json.dumps({"id": id}) + "\n")
+            os.replace(tmp, filter_file)
+        except OSError:
+            log.exception("Could not save the chosen filter")
+        return {"filter": id}
+
+    @app.get("/api/filter/live")
+    async def live_filter(request: Request):
+        """Where the costumes are right now, as server-sent events (see filters/live.py)."""
+
+        async def events():
+            live.watch(True)
+            try:
+                seq = 0
+                while not await request.is_disconnected():
+                    seq, message = await asyncio.to_thread(live.updates.wait_for_frame, seq)
+                    yield b": still here\n\n" if message is None else b"data: " + message + b"\n\n"
+            finally:
+                live.watch(False)
+
+        return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+    async def apply_filter(photo: Path, name: str) -> None:
+        """Paint the chosen filter into ``photo`` (a temp file); the original goes to .originals/``name``."""
+        filt = filters.get(active_filter)
+        if filt is None:
+            return
+        painted = photo.with_suffix(".filter")
+        try:
+            people = await asyncio.to_thread(paint_file, photo, painted, filt, detector, cfg.camera.jpeg_quality)
+            if people:
+                store.originals_dir.mkdir(mode=0o750, exist_ok=True)
+                os.chmod(painted, 0o640)
+                os.link(photo, store.originals_dir / name)
+                os.replace(painted, photo)
+        except Exception:  # better a photo without a costume than no photo
+            log.exception("Filter %s failed", filt.id)
+        finally:
+            painted.unlink(missing_ok=True)
 
     @app.get("/api/stream")
     async def stream(request: Request):
         async def frames():
-            seq = 0
+            seq = count = 0
             while not await request.is_disconnected():
                 seq, frame = await asyncio.to_thread(cam.preview.wait_for_frame, seq)
                 if frame is None:
                     continue  # timeout (e.g. preview paused during a capture); keep waiting
+                count += 1
+                if active_filter and (count % 6 if live.paused else count % 3 == 0):
+                    continue  # showing the pictures takes half the CPU, the filter needs some of it
                 yield (
                     f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(frame)}\r\n\r\n".encode()
                     + frame
@@ -202,9 +286,11 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
             # write to a temp file first so the gallery never sees half-written photos
             fd, tmp = tempfile.mkstemp(dir=cfg.photos_dir, prefix=".capture-", suffix=".jpg")
             os.close(fd)
+            live.pause(True)
             try:
                 await asyncio.to_thread(cam.capture, Path(tmp))
                 os.chmod(tmp, 0o640)
+                await apply_filter(Path(tmp), path.name)
                 os.replace(tmp, path)
                 try:
                     store.record_taken()
@@ -217,6 +303,8 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
                 log.exception("Capture failed")
                 Path(tmp).unlink(missing_ok=True)
                 raise HTTPException(500, "Capture failed") from None
+            finally:
+                live.pause(False)
         photo = store.photo(path)
         log.info("Captured %s", photo.name)
         await asyncio.to_thread(store.thumb, photo.name)

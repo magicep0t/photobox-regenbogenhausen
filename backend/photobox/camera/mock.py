@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 from ..config import CameraConfig
 from .base import Camera
@@ -30,6 +30,9 @@ class MockCamera(Camera):
         return "mock"
 
     def _render(self, size: tuple[int, int], label: str) -> Image.Image:
+        if self._cfg.test_image:
+            with Image.open(self._cfg.test_image) as img:
+                return ImageOps.fit(img.convert("RGB"), size)
         w, h = size
         img = Image.new("RGB", size, (20, 20, 20))
         draw = ImageDraw.Draw(img)

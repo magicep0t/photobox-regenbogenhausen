@@ -22,6 +22,7 @@ DEBIAN_FRONTEND=noninteractive apt-get -y install --no-install-recommends \
   fake-hwclock \
   grim \
   python3-segno \
+  python3-numpy \
   hostapd \
   nftables \
   rfkill \
@@ -84,6 +85,26 @@ open(path, "w").write(text)
 PY
 }
 random_password() { python3 -c 'import secrets; print(secrets.token_urlsafe(12))'; }
+
+echo "== onnxruntime (photo filters) =="
+# Runs the networks that find faces and bodies. Debian 13's own package crashes
+# on the Pi 4 ("Illegal instruction", built for newer CPUs), so this is the
+# official wheel for Python 3.13, unpacked to a folder only the backend uses.
+ORT_VERSION=1.22.1
+ORT_URL=https://files.pythonhosted.org/packages/d2/a6/444291524cb52875b5de980a6e918072514df63a57a7120bf9dfae3aeed1/onnxruntime-1.22.1-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl
+ORT_SHA256=460487d83b7056ba98f1f7bac80287224c31d8149b15712b0d6f5078fcc33d0f
+VENDOR=/opt/photobox/vendor
+if [ "$(cat "$VENDOR/VERSION" 2>/dev/null)" != "$ORT_VERSION" ]; then
+  ORT_TMP="$(mktemp -d)"
+  curl -fsSL -o "$ORT_TMP/onnxruntime.whl" "$ORT_URL"
+  echo "$ORT_SHA256  $ORT_TMP/onnxruntime.whl" | sha256sum --check --quiet
+  install -d -m 755 "$VENDOR"
+  python3 -m zipfile -e "$ORT_TMP/onnxruntime.whl" "$VENDOR"
+  chmod -R a+rX "$VENDOR"
+  PYTHONPATH="$VENDOR" python3 -c 'import onnxruntime' # stops here if it doesn't fit this Pi
+  echo "$ORT_VERSION" > "$VENDOR/VERSION"
+  rm -r "$ORT_TMP"
+fi
 
 echo "== Settings screen =="
 # polkit lets the 'photobox' user power off, reboot and start the units

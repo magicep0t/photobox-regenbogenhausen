@@ -37,6 +37,7 @@ class PhotoStore:
     def __init__(self, directory: Path) -> None:
         self.directory = directory
         self.thumbs_dir = directory / ".thumbs"
+        self.originals_dir = directory / ".originals"  # photos without their filter, not in the gallery
         self.stats_file = directory.parent / STATS_FILE
 
     def thumb(self, name: str) -> Path | None:

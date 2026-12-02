@@ -9,12 +9,15 @@ description = "Raspberry Pi photo booth backend"
 license = "MIT"
 requires-python = ">=3.11"
 # On the Pi these come from Debian packages (python3-fastapi, python3-uvicorn,
-# python3-picamera2, python3-pil, python3-segno); see deploy/setup-pi.sh.
+# python3-picamera2, python3-pil, python3-segno, python3-numpy), only onnxruntime from PyPI; see deploy/setup-pi.sh.
 dependencies = [
   "fastapi>=0.110",
   "uvicorn>=0.30",
   "pillow>=10",
   "segno>=1.5",
+  # photo filters
+  "numpy>=2",
+  "onnxruntime>=1.20",
 ]
 
 [project.optional-dependencies]

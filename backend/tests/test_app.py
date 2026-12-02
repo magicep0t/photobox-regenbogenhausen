@@ -40,6 +40,8 @@ def test_ui_config_defaults(client):
         "reboot": False,
         "network_mode": False,
         "home_wifis": [],
+        "filters": [],
+        "filter": None,
         "ssh_password": False,
         "camera": True,
     }

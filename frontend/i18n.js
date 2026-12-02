@@ -4,6 +4,9 @@ export const TEXTS = {
   en: {
     tap_to_start: "Tap to take a photo",
     gallery: "Gallery",
+    filter: "Filter",
+    filter_none: "No filter",
+    filter_working: "Putting on costumes…",
     language: "Deutsch",
     again: "Again",
     done: "Done",
@@ -125,6 +128,9 @@ export const TEXTS = {
   de: {
     tap_to_start: "Tippen für ein Foto",
     gallery: "Galerie",
+    filter: "Filter",
+    filter_none: "Ohne Filter",
+    filter_working: "Kostüme anziehen…",
     language: "English",
     again: "Nochmal",
     done: "Fertig",
@@ -261,6 +267,16 @@ export const HELP = {
       ],
     },
     {
+      title: "Filters",
+      when: "filters",
+      items: [
+        "**Filter** in the main menu opens a strip at the bottom. Swipe or tap: the filter in the middle (green check) is chosen and can be tried on right away.",
+        "Tap the one in the middle, the live picture or **Filter** again to keep it and close the strip.",
+        "Close to the camera only the face is dressed up, farther away the whole person. Everybody looks towards the camera: that works best.",
+        "The filter stays on until somebody changes it. **No filter** turns it off. The photo takes a few seconds longer with a filter.",
+      ],
+    },
+    {
       title: "Photo to a phone",
       when: "hotspot_enabled",
       items: [
@@ -338,6 +354,16 @@ export const HELP = {
         "Nach {idle} Sekunden ohne Berührung springt die Box von selbst zurück zum Live-Bild.",
         "**Galerie:** Foto antippen zum Vergrößern, links/rechts wischen zum Blättern, nochmal aufs Foto tippen geht zurück. Die Fotos gibt es nur auf diesem Bildschirm.",
         "Der Sprach-Knopf schaltet zwischen Deutsch und Englisch um; die Wahl bleibt gespeichert.",
+      ],
+    },
+    {
+      title: "Filter",
+      when: "filters",
+      items: [
+        "**Filter** im Hauptmenü öffnet unten eine Leiste. Wischen oder antippen: Der Filter in der Mitte (grünes Häkchen) ist ausgewählt und lässt sich sofort anprobieren.",
+        "Den mittleren, das Livebild oder nochmal **Filter** antippen: Der Filter bleibt, die Leiste verschwindet.",
+        "Nah an der Kamera wird nur das Gesicht verkleidet, weiter weg die ganze Person. Am besten klappt es, wenn alle zur Kamera schauen.",
+        "Der Filter bleibt an, bis ihn jemand ändert. **Ohne Filter** schaltet ihn aus. Mit Filter dauert das Foto ein paar Sekunden länger.",
       ],
     },
     {

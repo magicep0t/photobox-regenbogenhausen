@@ -30,3 +30,6 @@ temp/
 .idea/
 *.swp
 .DS_Store
+
+# big model for the photo filters, see deploy/get-models.sh
+backend/photobox/filters/models/movenet_*.onnx*

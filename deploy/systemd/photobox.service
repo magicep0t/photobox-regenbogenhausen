@@ -7,7 +7,8 @@ Type=exec
 User=photobox
 Group=photobox
 WorkingDirectory=/opt/photobox/backend
-Environment=PYTHONPATH=/opt/photobox/backend
+# vendor: onnxruntime, installed by setup-pi.sh
+Environment=PYTHONPATH=/opt/photobox/backend:/opt/photobox/vendor
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/usr/bin/python3 -m photobox
 Restart=on-failure

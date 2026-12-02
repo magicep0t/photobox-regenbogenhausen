@@ -25,6 +25,7 @@ class CameraConfig:
     preview_fps: int = 24  # more only heats up the Pi
     still_size: tuple[int, int] | None = None  # None = sensor maximum
     jpeg_quality: int = 92
+    test_image: str | None = None  # mock only: show this picture, e.g. to try filters
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class UiConfig:
     mirror_preview: bool = True  # preview behaves like a mirror; saved photos are not mirrored
     idle_timeout_seconds: int = 60
     default_language: str = "en"
+    filters: bool = True  # costumes for photos; needs onnxruntime (deploy/setup-pi.sh)
 
 
 @dataclass(frozen=True)
