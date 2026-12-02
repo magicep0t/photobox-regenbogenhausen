@@ -47,7 +47,7 @@ let config = {
   mirror_preview: true,
   idle_timeout_seconds: 60,
   default_language: "en",
-  hotspot: false, // "To phone" right now (only in photobox mode; the status updates it)
+  hotspot: false, // the guest Wi-Fi is on (photobox mode); "To phone" offers to turn it on
   hotspot_enabled: false,
   link_seconds: 300,
   power_off: false,
@@ -85,7 +85,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Items with `when: false` are left out (e.g. no hotspot configured).
 const liveMenu = (disabled) => [
   { key: "gallery", icon: "gallery", grow: true, action: openGallery, disabled },
-  { key: "phone_wifi", icon: "wifi", action: openWifi, disabled, when: config.hotspot },
+  { key: "phone_wifi", icon: "wifi", action: () => withHotspot("live", openWifi), disabled, when: config.hotspot_enabled },
   { key: "language", icon: "language", small: true, action: toggleLanguage, disabled },
   { key: "settings", icon: "settings", small: true, action: openSettings, disabled },
 ];
@@ -123,14 +123,14 @@ const MENUS = {
   countdown: () => liveMenu(true),
   result: () => [
     { key: "again", icon: "again", primary: true, action: startCountdown },
-    { key: "to_phone", icon: "phone", action: () => openShare(lastPhoto, "result"), when: config.hotspot },
+    { key: "to_phone", icon: "phone", action: () => sharePhoto(lastPhoto, "result"), when: config.hotspot_enabled },
     { key: "done", icon: "done", action: goLive },
   ],
   gallery: () => [{ key: "back", icon: "back", primary: true, action: goLive }],
   viewer: () => [
     { key: "previous", icon: "prev", grow: true, action: () => step(-1), disabled: viewerIndex <= 0 },
     { key: "next", icon: "next", grow: true, action: () => step(1), disabled: viewerIndex >= galleryPhotos.length - 1 },
-    { key: "to_phone", icon: "phone", action: () => openShare(galleryPhotos[viewerIndex], "viewer"), when: config.hotspot },
+    { key: "to_phone", icon: "phone", action: () => sharePhoto(galleryPhotos[viewerIndex], "viewer"), when: config.hotspot_enabled },
     { key: "gallery", icon: "gallery", small: true, action: backToGallery },
   ],
   share: () => [{ key: "back", icon: "back", primary: true, action: closeShare }],
@@ -172,7 +172,7 @@ const MENUS = {
     { key: "language", icon: "language", small: true, action: toggleLanguage },
   ],
   confirm: () => [
-    { key: "cancel", icon: "back", primary: true, grow: true, action: openSettings },
+    { key: "cancel", icon: "back", primary: true, grow: true, action: confirmation.cancel ?? openSettings },
     { key: confirmation.yes, icon: confirmation.icon, danger: confirmation.danger, action: confirmYes },
   ],
   // "Yes" sits at the bottom first and at the top second, so a double tap
@@ -477,7 +477,51 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- phones: hotspot + photo QR codes ----------
 
+const HOTSPOT_WAIT_MS = 30000;
 let wifiLoaded = false;
+
+const sharePhoto = (photo, returnTo) => withHotspot(returnTo, () => openShare(photo, returnTo));
+
+// "To phone" needs the guest Wi-Fi, which only runs in photobox mode. In the
+// other modes ask first, switch, wait until it is up, then go on.
+async function withHotspot(returnTo, action) {
+  try {
+    config.hotspot = !!(await (await fetch("/api/config")).json()).hotspot; // may have changed meanwhile
+  } catch { /* keep what we know */ }
+  if (state !== returnTo) return;
+  if (config.hotspot) return action();
+  ask({
+    title: "q_hotspot",
+    text: "q_hotspot_text",
+    icon: "phone",
+    yes: "hotspot_confirm",
+    cancel: () => setState(returnTo),
+    run: () => post("/api/network-mode", { mode: "photobox" }),
+    after: async () => {
+      setState(returnTo);
+      showToast(t("hotspot_starting"), "info", HOTSPOT_WAIT_MS);
+      const up = await hotspotUp();
+      hideToast();
+      if (!up) return showToast(t("error_hotspot"));
+      config.hotspot = true;
+      if (state === returnTo) action();
+    },
+  });
+}
+
+async function hotspotUp() {
+  const end = Date.now() + HOTSPOT_WAIT_MS;
+  while (Date.now() < end) {
+    await sleep(1000);
+    try {
+      const s = await (await fetch("/api/status")).json();
+      const wifi = s.networks.find((n) => n.id === "wifi");
+      // no Wi-Fi at all: development machine
+      if (s.hotspot && (!wifi || (wifi.ap && wifi.ipv4.length))) return true;
+    } catch { /* try again */ }
+  }
+  return false;
+}
 
 async function loadWifi() {
   if (wifiLoaded) return;
@@ -571,7 +615,7 @@ async function refreshStatus() {
     console.error("status failed", err);
     return;
   }
-  config.hotspot = !!status.hotspot; // the Wi-Fi mode decides about "To phone"
+  config.hotspot = !!status.hotspot;
   if (!STATUS_STATES.includes(state)) return;
   renderStatus();
   if (state === "netmode") renderNetmode();
@@ -1105,12 +1149,16 @@ async function powerOff() {
 
 // ---------- toast ----------
 
-function showToast(message, kind = "error") {
+function showToast(message, kind = "error", ms = 4000) {
   toast.textContent = message;
   toast.classList.toggle("info", kind === "info");
   toast.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("show"), 4000);
+  toastTimer = setTimeout(hideToast, ms);
+}
+
+function hideToast() {
+  toast.classList.remove("show");
 }
 
 // ---------- kiosk hardening ----------

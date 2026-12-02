@@ -74,7 +74,8 @@ UI states (`frontend/app.js`):
 `result|viewer → share` (QR ① Wi-Fi, ② photo link), `live → wifi`,
 `live → settings → netmode (→ homewifi, if `[home_wifi]` has entries) | confirm | help | history | power1 → power2 → powering | rebooting`
 (history = tap the System card: SVG charts of CPU %, temperature, memory %; ranges 15 min–7 days, tap = value at that time).
-"To phone" buttons only while `config.hotspot` (= photobox mode; updated from `/api/status`).
+"To phone"/"Phone Wi-Fi" buttons whenever `[hotspot]` is enabled; outside photobox mode they ask,
+switch to it (`withHotspot()`), wait until the AP is up and then go on.
 Tap on the live preview takes a photo. Idle timeout 60 s back to live (share
 closes, link stays valid; settings/confirm/help/history ×5). Help (settings → Help) renders
 `HELP` from `i18n.js` (sections with `when` = `/api/config` flag, `**bold**`, `{placeholders}`). A capture-phase click guard drops
