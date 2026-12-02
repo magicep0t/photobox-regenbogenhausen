@@ -171,14 +171,19 @@ img { -webkit-user-drag: none; }
 .no-camera #hint { display: none; }
 
 #countdown {
-  font-size: 420px;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 30px 50px;
+  transform-origin: 0 0; /* the number zooms in its corner */
+  line-height: 1;
+  font-size: 210px;
   font-weight: bold;
   color: var(--accent);
   display: none;
 }
 [data-state="countdown"] #countdown { display: flex; }
 #countdown.tick { animation: tick 1s ease-out; }
-#countdown.small { align-items: flex-end; padding-bottom: 4vh; font-size: 80px; }
+#countdown.small { align-items: flex-end; justify-content: center; padding-bottom: 4vh; font-size: 80px; }
 
 #flash {
   position: absolute;

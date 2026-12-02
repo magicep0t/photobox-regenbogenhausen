@@ -38,6 +38,8 @@
 
 ## Later
 
+- File manager for the owner's phone: manage the trash folder (`Papierkorb`, restore or delete for good)
+  and tidy up photos while guests use the booth. Needs a login and must stay out of reach for guests
 - Printer (CUPS)
 - Real camera via gphoto2
 - Physical buzzer button (GPIO)
