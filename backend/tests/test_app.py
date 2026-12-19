@@ -30,6 +30,7 @@ def test_ui_config_defaults(client):
     body = client.get("/api/config").json()
     assert body == {
         "countdown_seconds": 3,
+        "countdown_choices": [3, 4, 5, 6, 7, 8, 9, 10],
         "mirror_preview": True,
         "idle_timeout_seconds": 60,
         "default_language": "en",
@@ -46,6 +47,23 @@ def test_ui_config_defaults(client):
         "ssh_password": False,
         "camera": True,
     }
+
+
+def test_countdown_is_chosen_and_kept(client, tmp_path):
+    assert client.post("/api/countdown", json={"seconds": 7}).json() == {"countdown_seconds": 7}
+    assert client.get("/api/config").json()["countdown_seconds"] == 7
+    for bad in (2, 11, "x", None):
+        assert client.post("/api/countdown", json={"seconds": bad}).status_code == 422
+    assert client.get("/api/config").json()["countdown_seconds"] == 7
+
+    # survives a restart
+    cfg = Config(
+        photos_dir=tmp_path / "photos",
+        frontend_dir=tmp_path / "no-frontend",
+        camera=CameraConfig(driver="mock", preview_size=(320, 240), still_size=(640, 480)),
+    )
+    with TestClient(create_app(cfg)) as again:
+        assert again.get("/api/config").json()["countdown_seconds"] == 7
 
 
 def test_snapshot_is_jpeg(client):

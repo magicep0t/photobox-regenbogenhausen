@@ -545,6 +545,8 @@ img { -webkit-user-drag: none; }
 .menu-btn.compact svg { width: 44px; height: 44px; }
 .menu-btn.warn { background: #6b1c17; }
 .menu-btn.small svg { width: 44px; height: 44px; }
+.menu-btn.number { min-height: 0; flex: 1; font-size: 38px; }
+.menu-btn.chosen { background: var(--panel-2); box-shadow: inset 0 0 0 5px var(--accent); color: var(--accent); }
 .menu-btn:disabled { opacity: .35; }
 
 /* ---------- animations ---------- */

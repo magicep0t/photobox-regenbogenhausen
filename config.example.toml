@@ -18,7 +18,7 @@ jpeg_quality = 92
 # test_image = "people.jpg"          # "mock" only: show this picture, e.g. to try the filters
 
 [ui]
-countdown_seconds = 3
+countdown_seconds = 3  # until one is chosen on the touchscreen (3–10 s, kept in ../countdown.json)
 mirror_preview = true       # preview acts like a mirror; saved photos are not mirrored
 idle_timeout_seconds = 60
 default_language = "en"     # "en" or "de"

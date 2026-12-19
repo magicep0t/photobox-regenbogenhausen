@@ -70,7 +70,7 @@ Later: gphoto2 camera, printer (CUPS), GPIO buzzer, branding.
 
 Screen layout: stage (preview/layers) left, menu column 260 px right.
 UI states (`frontend/app.js`):
-`live → countdown → result → live`, `live ↔ filters` (strip at the bottom, the middle one is chosen), `live → gallery → viewer`, `gallery → select → share | confirm` (several photos: one link, or delete),
+`live → countdown → result → live`, `live → timer` (countdown length 3–10 s, menu buttons), `live ↔ filters` (strip at the bottom, the middle one is chosen), `live → gallery → viewer`, `gallery → select → share | confirm` (several photos: one link, or delete),
 `result|viewer|select → share` (QR ① Wi-Fi, ② photo link), `live → wifi`,
 `live → settings → netmode (→ homewifi, if `[home_wifi]` has entries) | confirm | help | history | power1 → power2 → powering | rebooting`
 (history = tap the System card: SVG charts of CPU %, temperature, memory %; ranges 15 min–7 days, tap = value at that time).
@@ -157,7 +157,8 @@ docs/PLAN.md       phases 0–11 (all done) and later ideas
 Touch side (127.0.0.1:8000): `GET /api/health` (build, camera), `GET /api/config`
 (UI flags: hotspot = phone sharing on now, hotspot_enabled, link_seconds, power_off, reboot, network_mode, home_wifis [{id, ssid}], ssh_password, camera, filters [{id, name, sprites, widths, heads}], filter = chosen id or null),
 `GET /api/stream` (MJPEG), `GET /api/snapshot`, `POST /api/capture` (503 = no camera),
-`POST /api/filter {"id"|null}` (kept in ../filter.json), `GET /api/filter/live` (server-sent events: where each
+`POST /api/filter {"id"|null}` (kept in ../filter.json), `POST /api/countdown {"seconds"}` (3–10, else 422; kept in
+../countdown.json, wins over `[ui] countdown_seconds`; `/api/config` has countdown_seconds + countdown_choices), `GET /api/filter/live` (server-sent events: where each
 costume part goes, matrices for a picture of width 1), `GET /api/photos?limit`, `POST /api/photos/trash {"names"}`, `GET /photos/{name}`, `GET /thumbs/{name}`,
 `GET /api/hotspot`, `POST /api/share/{name}` and `POST /api/share {"names"}` (≤ 20, one album link; used by the UI)
 (link + QR, `link_seconds`=300; all 409
@@ -191,7 +192,7 @@ Cable end0 via netplan (DHCP). Kiosk screenshot:
 
 ```bash
 cd backend && python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python -m pytest -q                                   # 90 tests
+.venv/bin/python -m pytest -q                                   # 91 tests
 PHOTOBOX_CONFIG=../config.local.toml .venv/bin/python -m photobox   # mock camera, :8765, portal :8766
 ```
 

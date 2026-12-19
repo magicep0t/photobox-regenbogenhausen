@@ -43,6 +43,8 @@ BOUNDARY = "frame"
 MAX_SHARED = 20  # photos in one link
 NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 FILTER_FILE = "filter.json"  # the chosen filter, next to the photos directory
+COUNTDOWN_FILE = "countdown.json"  # countdown chosen on the touchscreen, next to the photos directory
+COUNTDOWN_RANGE = range(3, 11)  # seconds the touchscreen offers
 DEFAULT_FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 
 
@@ -87,6 +89,19 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
         active_filter = saved if saved in filters else None
     except (OSError, ValueError, KeyError, TypeError):
         pass
+    countdown_file = cfg.photos_dir.parent / COUNTDOWN_FILE
+    countdown = cfg.ui.countdown_seconds
+    try:
+        saved = json.loads(countdown_file.read_text())["seconds"]
+        if saved in COUNTDOWN_RANGE and not isinstance(saved, bool):
+            countdown = saved
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+    def save_json(path: Path, data: dict) -> None:
+        tmp = path.with_name(f".{path.name}.tmp")
+        tmp.write_text(json.dumps(data) + "\n")
+        os.replace(tmp, path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -176,7 +191,8 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
     @app.get("/api/config")
     async def ui_config():
         return {
-            "countdown_seconds": cfg.ui.countdown_seconds,
+            "countdown_seconds": countdown,
+            "countdown_choices": list(COUNTDOWN_RANGE),
             "mirror_preview": cfg.ui.mirror_preview,
             "idle_timeout_seconds": cfg.ui.idle_timeout_seconds,
             "default_language": cfg.ui.default_language,
@@ -214,12 +230,25 @@ def create_app(cfg: Config | None = None, camera: Camera | None = None) -> FastA
         active_filter = id
         live.choose(filters.get(id))
         try:
-            tmp = filter_file.with_name(f".{FILTER_FILE}.tmp")
-            tmp.write_text(json.dumps({"id": id}) + "\n")
-            os.replace(tmp, filter_file)
+            save_json(filter_file, {"id": id})
         except OSError:
             log.exception("Could not save the chosen filter")
         return {"filter": id}
+
+    # ------------------------------------------------------------ countdown
+
+    @app.post("/api/countdown")
+    async def choose_countdown(seconds: int = Body(..., embed=True)):
+        """Countdown length before a photo, chosen on the touchscreen (kept across restarts)."""
+        nonlocal countdown
+        if seconds not in COUNTDOWN_RANGE:
+            raise HTTPException(422, f"Countdown must be {COUNTDOWN_RANGE.start}–{COUNTDOWN_RANGE.stop - 1} seconds")
+        countdown = seconds
+        try:
+            save_json(countdown_file, {"seconds": seconds})
+        except OSError:
+            log.exception("Could not save the countdown")
+        return {"countdown_seconds": seconds}
 
     @app.get("/api/filter/live")
     async def live_filter(request: Request):

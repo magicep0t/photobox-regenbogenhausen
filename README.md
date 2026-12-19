@@ -43,6 +43,8 @@ straight into the booth.
   strip, the one in the middle is on. Own costumes: see
   [frontend/filters/README-Filter.md](frontend/filters/README-Filter.md).
 - **Gallery:** browse and swipe through all photos.
+- **Countdown:** choose 3 to 10 seconds before the photo is taken; the
+  choice is kept.
 - **Settings (gear):** status of network, connected devices, SSH and
   temperature; switch between *home Wi-Fi* (one or several to choose from) and *standalone* (own Wi-Fi, with a
   QR code for your laptop); restart; turn off. Always turn the booth off here

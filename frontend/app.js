@@ -48,6 +48,7 @@ const historyCharts = $("#history-charts");
 
 let config = {
   countdown_seconds: 3,
+  countdown_choices: [], // seconds the countdown button offers (empty = no button)
   mirror_preview: true,
   idle_timeout_seconds: 60,
   default_language: "en",
@@ -104,6 +105,15 @@ const liveMenu = (disabled) => [
   },
   { key: "gallery", icon: "gallery", grow: true, action: openGallery, disabled },
   { key: "phone_wifi", icon: "wifi", action: () => withHotspot(state, openWifi), disabled, when: config.hotspot_enabled },
+  {
+    key: "countdown",
+    icon: "timer",
+    sub: fmt("seconds", { n: config.countdown_seconds }),
+    small: true,
+    action: () => setState("timer"),
+    disabled,
+    when: config.countdown_choices.length > 0,
+  },
   { key: "language", icon: "language", small: true, action: toggleLanguage, disabled },
   { key: "settings", icon: "settings", small: true, action: openSettings, disabled },
 ];
@@ -140,6 +150,16 @@ const MENUS = {
   live: () => liveMenu(false),
   filters: () => liveMenu(false),
   countdown: () => liveMenu(true),
+  // countdown length: one button per choice, the current one highlighted
+  timer: () => [
+    { key: "back", icon: "back", primary: true, action: goLive },
+    ...config.countdown_choices.map((n) => ({
+      text: fmt("seconds", { n }),
+      number: true,
+      chosen: n === config.countdown_seconds,
+      action: () => chooseCountdown(n),
+    })),
+  ],
   result: () => [
     { key: "to_phone", icon: "phone", grow: true, action: () => sharePhotos([lastPhoto], "result"), when: config.hotspot_enabled },
     { key: "done", icon: "done", primary: true, action: goLive },
@@ -239,9 +259,11 @@ function renderMenu() {
         (item.small ? " small" : "") +
         (item.compact ? " compact" : "") +
         (item.warn ? " warn" : "") +
+        (item.number ? " number" : "") +
+        (item.chosen ? " chosen" : "") +
         (item.grow ? " grow" : "");
       btn.disabled = !!item.disabled;
-      btn.innerHTML = `<svg aria-hidden="true"><use href="#icon-${item.icon}"></use></svg><span></span>`;
+      btn.innerHTML = (item.icon ? `<svg aria-hidden="true"><use href="#icon-${item.icon}"></use></svg>` : "") + "<span></span>";
       btn.querySelector("span").textContent = item.text ?? t(item.key);
       if (item.sub) btn.querySelector("span").append(el("small", null, item.sub));
       if (item.action) btn.addEventListener("click", item.action);
@@ -346,6 +368,7 @@ $("#stage").addEventListener("click", (e) => {
   if (state === "live") return startCountdown();
   if (state === "countdown") cancelCountdown();
   if (state === "filters") closeFilters(); // no photo by accident while choosing
+  if (state === "timer") goLive();
 });
 
 // ---------- filters: costumes over the live picture ----------
@@ -611,6 +634,24 @@ function showResult(photo) {
     };
     resultImg.src = photo.url;
   });
+}
+
+// ---------- countdown length ----------
+
+async function chooseCountdown(seconds) {
+  try {
+    const res = await fetch("/api/countdown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seconds }),
+    });
+    if (!res.ok) throw new Error(res.status);
+    config.countdown_seconds = (await res.json()).countdown_seconds;
+  } catch {
+    showToast(t("error_countdown"));
+    return;
+  }
+  if (state === "timer") goLive();
 }
 
 function goLive() {
